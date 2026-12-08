@@ -29,6 +29,18 @@ public class LocalAgent {
             public void stop() {
                 System.exit(0);
             }
+
+            public String caps() {
+                return "";
+            }
+
+            public String setTime(long ms) {
+                return "ERR simulace";
+            }
+
+            public String setAutoPowerOff(int value) {
+                return "ERR simulace";
+            }
         }, "test");
         s.start();
         System.out.println("LocalAgent běží na portu " + s.port() + ", kořen " + root + " (Ctrl+C nebo GET /stop ukončí)");

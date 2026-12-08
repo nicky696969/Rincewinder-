@@ -35,8 +35,18 @@ class JsonFileStore(private val file: File) : FileStore {
         return next
     }
 
+    private var batching = 0
+    private var dirty = false
+
+    @Synchronized override fun <T> inBatch(block: () -> T): T {
+        batching++
+        try { return block() } finally { batching--; if (batching == 0 && dirty) persist() }
+    }
+
     private fun persist() {
         _records.value = map.values.toList()
+        if (batching > 0) { dirty = true; return }
+        dirty = false
         val arr = JSONArray()
         for (r in map.values) arr.put(JSONObject().apply {
             put("name", r.key.name); put("size", r.key.size); put("mtime", r.key.mtime)
@@ -44,6 +54,8 @@ class JsonFileStore(private val file: File) : FileStore {
             put("localPath", r.localPath); put("md5Agent", r.md5Agent); put("md5Local", r.md5Local)
             put("bytesDone", r.bytesDone); put("errorReason", r.errorReason)
             put("lastSeenOnCard", r.lastSeenOnCard); put("firstSeen", r.firstSeen); put("cardDir", r.cardDir)
+            put("partPath", r.partPath); put("rating", r.rating); put("label", r.label)
+            put("keywords", JSONArray(r.keywords)); put("orientation", r.orientation)
         })
         val tmp = File(file.path + ".tmp")
         tmp.writeText(arr.toString())
@@ -67,6 +79,11 @@ class JsonFileStore(private val file: File) : FileStore {
                 lastSeenOnCard = o.optLong("lastSeenOnCard", 0),
                 firstSeen = o.optLong("firstSeen", 0),
                 cardDir = o.optString("cardDir", DEFAULT_CARD_DIR),
+                partPath = o.optString("partPath", "").ifEmpty { null },
+                rating = o.optInt("rating", 0),
+                label = o.optString("label", "").ifEmpty { null },
+                keywords = o.optJSONArray("keywords")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
+                orientation = o.optInt("orientation", 0),
             )
         }
         _records.value = map.values.toList()

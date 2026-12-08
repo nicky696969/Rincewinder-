@@ -1,5 +1,20 @@
 # Changelog
 
+## Nevydáno — F6 (pracovní strom, 21. 11. 2026)
+
+Návrh a stav: `docs/NAVRH_F6_SOUBORY_A_NASTAVENI.md`. Nic z toho není commitnuté, nasazené na tělo ani projeté na Pixelu (testy jádra a překlad ano).
+
+### Nové
+- **Správce souborů**: karty Snímky / Karta / Pixel. Řazení (čas, název, velikost, stav, hodnocení), filtr (stav, den, hledání, hodnocení, odmítnuté, štítek), mřížka 2/3 nebo seznam, seskupení po dnech, hromadný výběr (vše, opak, den). Procházení karty jen pro čtení, procházení složky na Pixelu.
+- **Operace nad kopiemi na Pixelu**: přejmenovat (i podle vzoru s náhledem), přesunout (kopie + kontrola MD5 + smazání zdroje), kopírovat, smazat (ne poslední kopii; potvrzení podržením).
+- **Úpravy**: hodnocení, barevný štítek, klíčová slova a ruční otočení náhledu do XMP sidecaru `NAME.xmp` vedle kopie. RAW se nemění, cizí `.xmp` se nepřepíše.
+- **Nastavení** (ozubené kolo): souběžné přenosy, sledování JPG, vzor jména kopie, výchozí zobrazení a řazení, zápis XMP.
+- **Agent 0.3 (jen zdroj, nenasazeno)**: `caps` ve `/status`, `POST /settime`, `POST /autopoweroff` s klíčem; Pixel je nabídne jen s Agentem, který je hlásí.
+
+### Opravy (předpoklady nového mazání, audit 20. 11. 2026)
+- R‑01: před `rm` z karty se znovu počítá MD5 kopie; kopie se při shodě jmen nepřepisuje (jedinečné jméno); kopii sdílenou dvěma záznamy nejde smazat.
+- R‑02: kopie a `.part` se hledají ve složce z uložené cesty, ne jen v dnešní.
+- R‑03: po výpadku při MD5 se soubor příště ověří a souhrn „vše ověřeno“ platí jen, když je.
 ## 1.0.0 — 14. 11. 2026
 
 Pixel appka `1.0.0` (versionCode 3), Agent v těle beze změny (`0.2.0`).

@@ -76,7 +76,7 @@ class SyncService : Service() {
         val local = try { SafLocalFiles(this, tree) } catch (e: Exception) {
             finishWith("Ztratil jsem přístup ke složce — vyber ji znovu", vibrate = true); return
         }
-        val total = app.store.all().filter { it.isNew && (only == null || it.key in only) }
+        val total = app.store.all().filter { (it.isNew || it.state == com.nicky.rincewinder.core.FileState.STAZENO) && (only == null || it.key in only) }
         var doneFiles = 0
         val bytesTotal = total.sumOf { it.key.size }
         var bytesAcc = total.sumOf { it.bytesDone }
@@ -107,7 +107,8 @@ class SyncService : Service() {
             var winStart = System.currentTimeMillis()
             var winBytes = 0L
             var mbps = app.prefs.lastMbps
-            val engine = SyncEngine(app.finder.client(host), app.store, local, onEvent = { ev ->
+            val engine = SyncEngine(app.finder.client(host), app.store, local, parallel = app.prefs.parallel,
+                namer = com.nicky.rincewinder.core.SettingsRules.downloadNamer(app.prefs.namePattern), onEvent = { ev ->
                 when (ev) {
                     is SyncEvent.Started -> _state.value = _state.value.copy(currentName = ev.key.name)
                     is SyncEvent.Progress -> {
@@ -140,7 +141,9 @@ class SyncService : Service() {
             if (fin.paused) { delay(3_000); continue }
             val verified = app.store.all().count { it.key in total.map { t -> t.key }.toSet() && it.state == com.nicky.rincewinder.core.FileState.OVERENO }
             val failed = fin.failed
-            val summary = if (failed == 0) "$verified staženo, vše ověřeno ✓" else "$verified ověřeno, $failed ${Format.plural(failed, "chyba", "chyby", "chyb")}"
+            val unverified = total.size - verified - failed
+            val summary = if (failed == 0 && unverified == 0) "$verified staženo, vše ověřeno ✓"
+                else "$verified ověřeno, $failed ${Format.plural(failed, "chyba", "chyby", "chyb")}" + (if (unverified > 0) ", $unverified neověřeno" else "")
             app.prefs.lastTransferSummary = "${Format.dateTime(System.currentTimeMillis())} · ${Format.plural(total.size, "soubor", "soubory", "souborů")} · ${Format.bytes(bytesTotal)} · $summary"
             finishWith(summary, vibrate = true)
             return

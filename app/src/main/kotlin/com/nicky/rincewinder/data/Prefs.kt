@@ -2,6 +2,12 @@ package com.nicky.rincewinder.data
 
 import android.content.Context
 import androidx.core.content.edit
+import com.nicky.rincewinder.core.ListQuery
+import com.nicky.rincewinder.core.NamePattern
+import com.nicky.rincewinder.core.SettingsRules
+import com.nicky.rincewinder.core.SortKey
+import com.nicky.rincewinder.core.StateFilter
+import com.nicky.rincewinder.core.ViewMode
 
 /** Profil těla a nastavení (UX_NAVRH „Profily těla“): mac, poslední IP, klíč z QR, poslední rychlost, složka SAF. */
 class Prefs(ctx: Context) {
@@ -47,6 +53,52 @@ class Prefs(ctx: Context) {
     var ghRepos: List<String>
         get() = (p.getString("ghRepos", null) ?: DEFAULT_REPO).lineSequence().filter { it.isNotBlank() }.toList()
         set(v) = p.edit { putString("ghRepos", v.distinct().joinToString("\n")) }
+
+    // --- Nastavení (docs/NAVRH_F6): zobrazení souborů, stahování ---
+
+    var viewMode: ViewMode
+        get() = runCatching { ViewMode.valueOf(p.getString("viewMode", null) ?: "") }.getOrDefault(ViewMode.MRIZKA)
+        set(v) = p.edit { putString("viewMode", v.name) }
+
+    var gridColumns: Int
+        get() = SettingsRules.columns(p.getInt("gridColumns", 2))
+        set(v) = p.edit { putInt("gridColumns", SettingsRules.columns(v)) }
+
+    var groupByDay: Boolean
+        get() = p.getBoolean("groupByDay", false)
+        set(v) = p.edit { putBoolean("groupByDay", v) }
+
+    var sortKey: SortKey
+        get() = runCatching { SortKey.valueOf(p.getString("sortKey", null) ?: "") }.getOrDefault(SortKey.CAS)
+        set(v) = p.edit { putString("sortKey", v.name) }
+
+    var sortDescending: Boolean
+        get() = p.getBoolean("sortDesc", true)
+        set(v) = p.edit { putBoolean("sortDesc", v) }
+
+    var defaultFilter: StateFilter
+        get() = runCatching { StateFilter.valueOf(p.getString("defaultFilter", null) ?: "") }.getOrDefault(StateFilter.NOVE)
+        set(v) = p.edit { putString("defaultFilter", v.name) }
+
+    /** Počet souběžných stahování (1–2). */
+    var parallel: Int
+        get() = SettingsRules.parallel(p.getInt("parallel", 2))
+        set(v) = p.edit { putInt("parallel", SettingsRules.parallel(v)) }
+
+    /** Sledovat vedle ARW i JPG (JPG nemá náhled z karty, jen název a velikost). */
+    var syncJpg: Boolean
+        get() = p.getBoolean("syncJpg", false)
+        set(v) = p.edit { putBoolean("syncJpg", v) }
+
+    val fileTypes: Set<String> get() = SettingsRules.fileTypes(syncJpg)
+
+    /** Vzor jména kopie při stažení; výchozí = jméno z karty. Neplatný uložený vzor se ignoruje. */
+    var namePattern: String
+        get() = (p.getString("namePattern", null) ?: NamePattern.DEFAULT).takeIf { SettingsRules.downloadPatternError(it) == null } ?: NamePattern.DEFAULT
+        set(v) = p.edit { putString("namePattern", v) }
+
+    /** Výchozí dotaz na seznam souborů podle uloženého nastavení. */
+    fun defaultQuery() = ListQuery(sort = sortKey, descending = sortDescending, state = defaultFilter)
 
     companion object {
         const val DEFAULT_REPO = "nicky696969/Rincewinder-"

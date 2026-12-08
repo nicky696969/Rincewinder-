@@ -26,6 +26,10 @@ import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MonitorHeart
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.Alignment
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -85,6 +89,7 @@ private fun Root(vm: AppViewModel) {
     val goTo by vm.goToTab.collectAsState()
     LaunchedEffect(goTo) { goTo?.let { tab = it; vm.tabShown() } }
     val ctx = LocalContext.current
+    var showSettings by rememberSaveable { mutableStateOf(false) }
 
     val scanner = remember { GmsBarcodeScanning.getClient(ctx) }
     val scanQr: () -> Unit = {
@@ -100,7 +105,12 @@ private fun Root(vm: AppViewModel) {
         snackbarHost = { SnackbarHost(snack) },
         topBar = {
             val body by vm.body.collectAsState()
-            StatusStrip(body, Modifier.statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 6.dp))
+            Row(Modifier.statusBarsPadding().padding(start = 16.dp, end = 4.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                StatusStrip(body, Modifier.weight(1f))
+                IconButton(onClick = { showSettings = !showSettings }) {
+                    Icon(Icons.Default.Settings, contentDescription = "Nastavení", tint = if (showSettings) Palette.SodiumLight else Palette.MuteWarm)
+                }
+            }
         },
         bottomBar = {
             Column {
@@ -108,7 +118,7 @@ private fun Root(vm: AppViewModel) {
                 NavigationBar(containerColor = Color(0xCC0E0B08), tonalElevation = 0.dp) {
                     Tab.entries.forEachIndexed { i, t ->
                         NavigationBarItem(
-                            selected = tab == i, onClick = { tab = i },
+                            selected = tab == i && !showSettings, onClick = { tab = i; showSettings = false },
                             icon = {
                                 Icon(
                                     when (t) { Tab.DOMU -> Icons.Default.Home; Tab.SOUBORY -> Icons.Default.GridView; Tab.APKY -> Icons.Default.Apps; Tab.DIAG -> Icons.Default.MonitorHeart },
@@ -128,6 +138,7 @@ private fun Root(vm: AppViewModel) {
         },
     ) { pad ->
         val m = Modifier.padding(pad)
+        if (showSettings) { SettingsScreen(vm, m) { showSettings = false }; return@Scaffold }
         when (Tab.entries[tab]) {
             Tab.DOMU -> HomeScreen(vm, m, onPickManually = { tab = 1 }, onScanQr = scanQr, onOpenSettings = { openAppSettings(ctx) })
             Tab.SOUBORY -> FilesScreen(vm, m)

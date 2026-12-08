@@ -33,7 +33,10 @@ class Thumbs(ctx: Context) {
 
     private fun id(key: FileKey) = "${key.name}_${key.size}"
 
-    fun cached(key: FileKey): Bitmap? = mem.get(id(key))
+    /** Paměťový klíč včetně ručního přepsání otočení (EXIF hodnota, 0 = podle ARW). */
+    private fun memId(key: FileKey, orientation: Int) = "${id(key)}/$orientation"
+
+    fun cached(key: FileKey, orientation: Int = 0): Bitmap? = mem.get(memId(key, orientation))
 
     private suspend fun fetch(cardPath: String, client: () -> AgentClient?): ByteArray? {
         for (attempt in 0 until ATTEMPTS) {
@@ -45,9 +48,10 @@ class Thumbs(ctx: Context) {
         return null
     }
 
-    suspend fun load(key: FileKey, cardPath: String, client: () -> AgentClient?): Bitmap? = withContext(Dispatchers.IO) {
+    suspend fun load(key: FileKey, cardPath: String, client: () -> AgentClient?, orientation: Int = 0): Bitmap? = withContext(Dispatchers.IO) {
         val id = id(key)
-        mem.get(id)?.let { return@withContext it }
+        val mid = memId(key, orientation)
+        mem.get(mid)?.let { return@withContext it }
         val f = File(dir, "$id.jpg")
         val bytes = if (f.isFile) f.readBytes() else {
             val b = fetch(cardPath, client) ?: return@withContext null
@@ -59,17 +63,20 @@ class Thumbs(ctx: Context) {
         val sample = maxOf(1, maxOf(opts.outWidth, opts.outHeight) / 480)
         val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
             ?: return@withContext null
-        val upright = rotate(bmp, degrees(key, cardPath, client))
-        mem.put(id, upright)
+        val upright = rotate(bmp, if (orientation != 0) ArwOrientation.degrees(orientation) else degrees(key, cardPath, client))
+        mem.put(mid, upright)
         upright
     }
 
     /** Celý vložený JPEG pro velký náhled (největší z ARW), otočený podle orientace. */
-    suspend fun full(key: FileKey, cardPath: String, client: AgentClient): Bitmap? = withContext(Dispatchers.IO) {
+    suspend fun full(key: FileKey, cardPath: String, client: AgentClient, orientation: Int = 0): Bitmap? = withContext(Dispatchers.IO) {
         val b = gate.withPermit { runCatching { client.thumb(cardPath, 1600) }.getOrNull() } ?: return@withContext null
         val bmp = BitmapFactory.decodeByteArray(b, 0, b.size) ?: return@withContext null
-        rotate(bmp, degrees(key, cardPath) { client })
+        rotate(bmp, if (orientation != 0) ArwOrientation.degrees(orientation) else degrees(key, cardPath) { client })
     }
+
+    /** Otočení z hlavičky ARW (bez ručního přepsání), pro výpočet „otočit o 90°“. */
+    suspend fun arwDegrees(key: FileKey, cardPath: String, client: () -> AgentClient?): Int = withContext(Dispatchers.IO) { degrees(key, cardPath, client) }
 
     /**
      * Otočení z hlavičky ARW (tag 0x0112, prvních 4 KB přes Range). Vložený JPEG orientaci nenese,

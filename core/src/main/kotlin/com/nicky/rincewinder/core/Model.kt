@@ -31,7 +31,19 @@ data class FileRecord(
     val firstSeen: Long = 0,
     /** Složka na kartě (např. `DCIM/10361107`). A7 II s datovým formátem složek ukládá do více složek najednou. */
     val cardDir: String = DEFAULT_CARD_DIR,
+    /** Rozdělané stahování: cesta k `.part` (může ležet v jiné složce než dnešní, R‑02). null = žádné. */
+    val partPath: String? = null,
+    /** Hodnocení: −1 odmítnuto, 0 bez hodnocení, 1–5 hvězdy. Zapisuje se do XMP sidecaru vedle kopie. */
+    val rating: Int = 0,
+    /** Barevný štítek (XMP `xmp:Label`: Red, Yellow, Green, Blue, Purple); null = žádný. */
+    val label: String? = null,
+    val keywords: List<String> = emptyList(),
+    /** Ruční přepsání otočení (hodnota EXIF Orientation: 1, 3, 6, 8); 0 = podle ARW. */
+    val orientation: Int = 0,
 ) {
+    /** Má záznam něco, co patří do sidecaru? */
+    val hasMeta: Boolean get() = rating != 0 || label != null || keywords.isNotEmpty() || orientation != 0
+
     /** Cesta souboru pro Agenta. */
     val cardPath: String get() = "$cardDir/${key.name}"
 

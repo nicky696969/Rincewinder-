@@ -6,9 +6,18 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
+/** Přípony souborů, které appka sleduje (Nastavení → Typy souborů). */
+object FileTypes {
+    val ARW = setOf("ARW")
+    val ARW_JPG = setOf("ARW", "JPG", "JPEG")
+    fun ext(name: String) = name.substringAfterLast('.', "").uppercase()
+    fun matches(name: String, extensions: Set<String>) = ext(name) in extensions
+}
+
 /** Řádek z `GET /ls`: `name;size;mtimeMs;d|f`. [dir] = složka, ze které výpis pochází (doplní volající). */
 data class LsEntry(val name: String, val size: Long, val mtime: Long, val isDir: Boolean, val dir: String = DEFAULT_CARD_DIR) {
     val isArw: Boolean get() = !isDir && name.endsWith(".ARW", ignoreCase = true)
+    fun matches(extensions: Set<String>) = !isDir && FileTypes.matches(name, extensions)
     fun toKey() = FileKey(name, size, mtime)
 }
 
@@ -24,7 +33,13 @@ data class AgentStatus(
     val wifiDbm: Int?,
     val activeClients: Int?,
     val raw: Map<String, Any?>,
-)
+) {
+    /** Schopnosti zápisu do těla (Agent 0.3+): `settime`, `autopoweroff`. Starší Agent = prázdné. */
+    val caps: Set<String> get() = (raw["caps"] as? String).orEmpty().split(',').filter { it.isNotBlank() }.toSet()
+
+    /** Hodnoty auto power‑off z nabídky Sony API (jednotky Sony API; patrně sekundy, Nevím). */
+    val autoPowerOffChoices: List<Int> get() = (raw["autoPowerOffSupported"] as? String).orEmpty().split(',').mapNotNull { it.trim().toIntOrNull() }
+}
 
 /** Otevřený stream souboru z Agenta. [length] = počet bajtů v tomto streamu (od [from] do konce). */
 class FileStream(val input: InputStream, val from: Long, val length: Long, val total: Long) : AutoCloseable {
@@ -53,6 +68,11 @@ interface AgentClient {
     @Throws(IOException::class) fun rmToken(path: String, size: Long, mtime: Long): String?
     /** Smaže soubor; vrací true = smazáno, false = 409 (token neplatný nebo soubor změněn). */
     @Throws(IOException::class) fun rm(path: String, token: String): Boolean
+
+    /** Nastaví hodiny těla (Agent 0.3+, klíč z QR, `caps` musí obsahovat `settime`). Vrací odpověď Agenta. */
+    @Throws(IOException::class) fun setClock(ms: Long): String = throw IOException("Agent tuto funkci nemá")
+    /** Nastaví auto power‑off na [value] z nabídky `autoPowerOffSupported` (Agent 0.3+, klíč z QR). */
+    @Throws(IOException::class) fun setAutoPowerOff(value: Int): String = throw IOException("Agent tuto funkci nemá")
 
     /** Nejvýš [length] bajtů od [from] (hlavička ARW pro orientaci). Výchozí verze čte stream a zavře ho. */
     @Throws(IOException::class) fun readRange(path: String, from: Long, length: Int): ByteArray =
@@ -120,6 +140,10 @@ class HttpAgentClient(
         val (code, _) = call("/rm", q(path) + "&token=" + URLEncoder.encode(token, "UTF-8") + k(), post = true, allow = setOf(409))
         return code != 409
     }
+
+    override fun setClock(ms: Long): String = call("/settime", "?ms=$ms" + k(), post = true).second.trim()
+
+    override fun setAutoPowerOff(value: Int): String = call("/autopoweroff", "?value=$value" + k(), post = true).second.trim()
 
     override fun ping() = text("/ping").trim()
 

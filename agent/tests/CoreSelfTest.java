@@ -8,6 +8,7 @@ import com.nicky.rincewinder.agent.ArwThumb;
 import com.nicky.rincewinder.agent.Json;
 import com.nicky.rincewinder.agent.Qr;
 import com.nicky.rincewinder.agent.Sink;
+import com.nicky.rincewinder.agent.SonyControl;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -189,6 +190,25 @@ public class CoreSelfTest {
 
         public void stop() {
         }
+
+        String caps = "settime,autopoweroff";
+        long lastTime = -1;
+        int lastPower = -1;
+
+        public String caps() {
+            return caps;
+        }
+
+        public String setTime(long ms) {
+            lastTime = ms;
+            return "OK test";
+        }
+
+        public String setAutoPowerOff(int value) {
+            if (value == 7) return "ERR není v nabídce";
+            lastPower = value;
+            return "OK test";
+        }
     }
 
     static byte[] get(String url, String range, int[] code, Map<String, String> hdr) throws Exception {
@@ -215,12 +235,30 @@ public class CoreSelfTest {
         return sb.toString();
     }
 
+    static Hk lastHk;
+
+    static int post(String url, String[] body) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setRequestMethod("POST");
+        c.setDoOutput(true);
+        c.setFixedLengthStreamingMode(0);
+        c.getOutputStream().close();
+        int code = c.getResponseCode();
+        InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        byte[] b = new byte[1024];
+        int n;
+        while (in != null && (n = in.read(b)) > 0) o.write(b, 0, n);
+        body[0] = new String(o.toByteArray(), "UTF-8");
+        return code;
+    }
+
     static AgentHttpServer start(File root) throws Exception {
         AgentHttpServer s = new AgentHttpServer(0, root, "0.1-test", new Sink() {
             public void log(String l) {
                 System.out.println("      [log] " + l);
             }
-        }, new Hk(), "test");
+        }, (lastHk = new Hk()), "test");
         s.start();
         return s;
     }
@@ -291,6 +329,30 @@ public class CoreSelfTest {
         pc.setDoOutput(true);
         pc.getOutputStream().write(1);
         check("POST odmítnut", pc.getResponseCode() == 405, "code " + pc.getResponseCode());
+
+        // ---- nastavení těla (Agent 0.3): jen POST, jen s klíčem, hodnoty se kontrolují ----
+        String[] pb = new String[1];
+        t = new String(get(base + "/status", null, code, null), "UTF-8");
+        check("/status hlásí caps", t.contains("\"caps\":\"settime,autopoweroff\""), t);
+        long nowMs = System.currentTimeMillis();
+        check("/settime bez klíče = 403 a nic se nezapíše", post(base + "/settime?ms=" + nowMs, pb) == 403 && lastHk.lastTime < 0, pb[0]);
+        get(base + "/settime?ms=" + nowMs + "&k=test", null, code, null);
+        check("/settime přes GET = 405", code[0] == 405 && lastHk.lastTime < 0, "code " + code[0]);
+        check("/settime se špatným klíčem = 403", post(base + "/settime?ms=" + nowMs + "&k=xxxx", pb) == 403 && lastHk.lastTime < 0, pb[0]);
+        check("/settime bez ms = 400", post(base + "/settime?k=test", pb) == 400, pb[0]);
+        check("/settime rok 1970 = 400", post(base + "/settime?ms=1000&k=test", pb) == 400 && lastHk.lastTime < 0, pb[0]);
+        check("/settime platný = 200 a Hooks dostaly čas", post(base + "/settime?ms=" + nowMs + "&k=test", pb) == 200 && lastHk.lastTime == nowMs && pb[0].startsWith("OK"), pb[0]);
+        check("/autopoweroff bez klíče = 403", post(base + "/autopoweroff?value=60", pb) == 403 && lastHk.lastPower < 0, pb[0]);
+        check("/autopoweroff bez value = 400", post(base + "/autopoweroff?k=test", pb) == 400, pb[0]);
+        check("/autopoweroff 0 a 999999 = 400", post(base + "/autopoweroff?value=0&k=test", pb) == 400 && post(base + "/autopoweroff?value=999999&k=test", pb) == 400 && lastHk.lastPower < 0, pb[0]);
+        check("/autopoweroff hodnota mimo nabídku = 500 (ERR z Hooks)", post(base + "/autopoweroff?value=7&k=test", pb) == 500 && pb[0].startsWith("ERR") && lastHk.lastPower < 0, pb[0]);
+        check("/autopoweroff platný = 200", post(base + "/autopoweroff?value=60&k=test", pb) == 200 && lastHk.lastPower == 60, pb[0]);
+        lastHk.caps = "";
+        lastHk.lastTime = -1;
+        check("bez caps = 501 a Hooks se nevolají", post(base + "/settime?ms=" + nowMs + "&k=test", pb) == 501 && lastHk.lastTime < 0, pb[0]);
+        lastHk.caps = "settime,autopoweroff";
+        check("SonyControl na PC: žádné caps, nic se nevolá", SonyControl.caps().length() == 0 && SonyControl.supportedAutoPowerOff().length() == 0
+                && SonyControl.setTime(nowMs).startsWith("ERR") && SonyControl.setAutoPowerOff(60).startsWith("ERR"), SonyControl.setTime(nowMs));
 
         // paralelní stahování 4×
         final String u = base + "/file?path=a.bin";

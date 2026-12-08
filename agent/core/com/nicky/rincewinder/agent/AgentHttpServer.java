@@ -25,7 +25,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 /**
  * Minimální HTTP/1.1 server (jen GET, Range, Connection: close) pro sondu F0b.
  * Čistá Java bez Androidu: na těle běží pod uid aplikace, takže vidí kartu.
- * Endpointy: /ping /status /ls /file /md5 /thumbs /thumb; s klíčem k: /rm-token /rm (POST) /probe /wakelock /stop.
+ * Endpointy: /ping /status /ls /file /md5 /thumbs /thumb; s klíčem k: /rm-token /rm (POST) /settime (POST) /autopoweroff (POST) /probe /wakelock /stop.
  * Maže jen soubor v DCIM s platným tokenem a nezměněnou velikostí+mtime; jinak jen čte. Cesty jsou omezené na kořen karty.
  */
 public final class AgentHttpServer {
@@ -40,6 +40,15 @@ public final class AgentHttpServer {
         String wakelock(String mode);
 
         void stop();
+
+        /** Schopnosti zápisu do těla oddělené čárkou (`settime`, `autopoweroff`); prázdné = žádné (PC, starší Sony API). */
+        String caps();
+
+        /** Nastaví hodiny těla na [ms] (epoch). Vrací text začínající `OK`, jinak `ERR …`. */
+        String setTime(long ms);
+
+        /** Nastaví čas do automatického vypnutí (hodnota z nabídky Sony API). Vrací `OK …` nebo `ERR …`. */
+        String setAutoPowerOff(int value);
     }
 
     /** Jednorázový token pro smazání: vázaný na cestu, velikost a mtime (ZADANI_F1 §4). */
@@ -223,8 +232,8 @@ public final class AgentHttpServer {
 
     private void route(String method, String path, Map<String, String> q, Map<String, String> headers,
                        OutputStream out, boolean head) throws IOException {
-        if (method.equals("POST") && !path.equals("/rm")) {
-            text(out, 405, "POST jen na /rm\n");
+        if (method.equals("POST") && !path.equals("/rm") && !path.equals("/settime") && !path.equals("/autopoweroff")) {
+            text(out, 405, "POST jen na /rm, /settime, /autopoweroff\n");
             return;
         }
         if (path.equals("/rm-token")) {
@@ -232,6 +241,12 @@ public final class AgentHttpServer {
         } else if (path.equals("/rm")) {
             if (!method.equals("POST")) text(out, 405, "jen POST\n");
             else if (authorized(q, out)) rm(out, q);
+        } else if (path.equals("/settime")) {
+            if (!method.equals("POST")) text(out, 405, "jen POST\n");
+            else if (authorized(q, out)) setTime(out, q);
+        } else if (path.equals("/autopoweroff")) {
+            if (!method.equals("POST")) text(out, 405, "jen POST\n");
+            else if (authorized(q, out)) setAutoPowerOff(out, q);
         } else if (path.equals("/ping")) {
             text(out, 200, "ok " + (System.nanoTime() - startNano) / 1000000000L + "\n");
         } else if (path.equals("/status")) {
@@ -288,6 +303,7 @@ public final class AgentHttpServer {
         j.bool("transferActive", transfer.isActive());
         j.dbl("lastMbps", Math.round(transfer.mbps() * 100) / 100.0);
         j.str("lastClient", lastClient);
+        j.str("caps", hooks.caps());
         hooks.fillStatus(j);
         return j.end();
     }
@@ -549,6 +565,53 @@ public final class AgentHttpServer {
         if (ok) text(out, 200, "deleted\n"); else text(out, 500, "smazání selhalo\n");
     }
 
+    // ---- nastavení těla (jen s klíčem; zápis dělá až Hooks přes Sony API) ----
+
+    private static final long MIN_TIME_MS = 1700000000000L;  // 2023-11
+    private static final long MAX_TIME_MS = 4102444800000L;  // 2100-01-01
+
+    private void setTime(OutputStream out, Map<String, String> q) throws IOException {
+        long ms;
+        try {
+            ms = Long.parseLong(q.get("ms"));
+        } catch (Exception e) {
+            text(out, 400, "chybí ms (epoch v ms)\n");
+            return;
+        }
+        if (ms < MIN_TIME_MS || ms > MAX_TIME_MS) {
+            text(out, 400, "ms mimo rozumný rozsah (2023–2100)\n");
+            return;
+        }
+        if (hooks.caps().indexOf("settime") < 0) {
+            text(out, 501, "Agent tuto funkci na tomto těle nemá\n");
+            return;
+        }
+        String r = hooks.setTime(ms);
+        log.log("SETTIME " + ms + " -> " + r);
+        text(out, r.startsWith("OK") ? 200 : 500, r + "\n");
+    }
+
+    private void setAutoPowerOff(OutputStream out, Map<String, String> q) throws IOException {
+        int v;
+        try {
+            v = Integer.parseInt(q.get("value"));
+        } catch (Exception e) {
+            text(out, 400, "chybí value (hodnota z nabídky Sony API)\n");
+            return;
+        }
+        if (v < 1 || v > 86400) {
+            text(out, 400, "value mimo rozsah 1–86400\n");
+            return;
+        }
+        if (hooks.caps().indexOf("autopoweroff") < 0) {
+            text(out, 501, "Agent tuto funkci na tomto těle nemá\n");
+            return;
+        }
+        String r = hooks.setAutoPowerOff(v);
+        log.log("AUTOPOWEROFF " + v + " -> " + r);
+        text(out, r.startsWith("OK") ? 200 : 500, r + "\n");
+    }
+
     // ---- pomocné ----
 
     private void stream(OutputStream out, File f, long from, long count, String kind) throws IOException {
@@ -638,6 +701,7 @@ public final class AgentHttpServer {
             case 404: return "Not Found";
             case 405: return "Method Not Allowed";
             case 416: return "Range Not Satisfiable";
+            case 501: return "Not Implemented";
             default: return "Error";
         }
     }

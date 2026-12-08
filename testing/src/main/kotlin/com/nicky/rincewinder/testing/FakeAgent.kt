@@ -9,13 +9,21 @@ import java.net.Socket
 import java.util.concurrent.atomic.AtomicLong
 
 /** Skutečné jádro Agenta (agent/core) nad složkou na PC. Co Agent umí na těle, umí i tady, jen bez Sony API. */
-class FakeAgent(val root: File, port: Int = 0, val secret: String? = "testkey1") : AutoCloseable {
+class FakeAgent(val root: File, port: Int = 0, val secret: String? = "testkey1", val caps: String = "settime,autopoweroff") : AutoCloseable {
     val log = ArrayList<String>()
+    /** Co Agent „zapsal do těla“: `time:<ms>` a `poweroff:<hodnota>`. */
+    val bodyWrites = ArrayList<String>()
     private val server = AgentHttpServer(port, root, "fake-1", Sink { synchronized(log) { log += it } }, object : AgentHttpServer.Hooks {
         override fun fillStatus(j: Json) { j.str("ip", "127.0.0.1").str("mac", "000000000000").num("batteryPct", 77).num("wifiDbm", -40) }
         override fun probe(lens: Boolean) = "fake\n"
         override fun wakelock(mode: String?) = "fake"
         override fun stop() {}
+        override fun caps() = caps
+        override fun setTime(ms: Long): String { synchronized(bodyWrites) { bodyWrites += "time:$ms" }; return "OK fake" }
+        override fun setAutoPowerOff(value: Int): String {
+            if (value == 7) return "ERR hodnota 7 není v nabídce"
+            synchronized(bodyWrites) { bodyWrites += "poweroff:$value" }; return "OK fake"
+        }
     }, secret)
 
     init { server.start() }

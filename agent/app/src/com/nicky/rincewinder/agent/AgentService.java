@@ -14,8 +14,8 @@ import android.os.PowerManager;
 public class AgentService extends Service {
 
     public static final int PORT = 8808;
-    public static final String VERSION = "0.2.0";
-    public static final int VERSION_CODE = 3;
+    public static final String VERSION = "0.3.0";
+    public static final int VERSION_CODE = 4;
     private static final int NOTIF_ID = 8808;
 
     private static volatile AgentService instance;
@@ -165,6 +165,19 @@ public class AgentService extends Service {
         return new AgentHttpServer.Hooks() {
             public void fillStatus(Json j) {
                 info.fill(j);
+                j.str("autoPowerOffSupported", SonyControl.supportedAutoPowerOff());
+            }
+
+            public String caps() {
+                return SonyControl.caps();
+            }
+
+            public String setTime(long ms) {
+                return SonyControl.setTime(ms);
+            }
+
+            public String setAutoPowerOff(int value) {
+                return SonyControl.setAutoPowerOff(value);
             }
 
             public String probe(boolean lens) {

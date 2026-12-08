@@ -8,6 +8,9 @@ interface FileStore {
     fun remove(key: FileKey)
     fun isEmpty(): Boolean = all().isEmpty()
 
+    /** Seskupí víc změn do jednoho zápisu na disk (hromadné operace nad stovkami záznamů). Výchozí = bez seskupení. */
+    fun <T> inBatch(block: () -> T): T = block()
+
     /** Atomická změna jednoho záznamu; když neexistuje, nic se nestane a vrátí null. */
     fun update(key: FileKey, change: (FileRecord) -> FileRecord): FileRecord? {
         val cur = get(key) ?: return null

@@ -9,7 +9,8 @@ data class ReconcileResult(val added: Int, val markedOld: Int, val gone: Int, va
  * Sladí výpis karty (`/ls`) se záznamy. Neznámý klíč → NA_KARTE (při prvním spárování podle [FirstPairing]).
  * Soubor, který z karty zmizel: s lokální kopií → NEZNAMY, bez ní se záznam zahodí. SMAZANO_Z_KARTY zůstává.
  */
-class Reconciler(private val store: FileStore) {
+/** [extensions] = přípony, které se sledují (velkými písmeny; výchozí jen ARW). */
+class Reconciler(private val store: FileStore, private val extensions: Set<String> = setOf("ARW")) {
 
     fun reconcile(
         entries: List<LsEntry>,
@@ -18,7 +19,7 @@ class Reconciler(private val store: FileStore) {
         todayStartMs: Long = 0,
     ): ReconcileResult {
         val first = store.isEmpty()
-        val onCard = entries.filter { it.isArw }.associateBy { it.toKey() }
+        val onCard = entries.filter { it.matches(extensions) }.associateBy { it.toKey() }
         var added = 0
         var old = 0
         for ((key, entry) in onCard) {
@@ -38,6 +39,7 @@ class Reconciler(private val store: FileStore) {
         var gone = 0
         for (rec in store.all()) {
             if (rec.key in onCard || rec.state == FileState.SMAZANO_Z_KARTY || rec.state == FileState.NEZNAMY) continue
+            if (!FileTypes.matches(rec.key.name, extensions)) continue // typ, který se právě nesleduje, se nevyřazuje
             gone++
             val hasLocal = rec.state == FileState.STAZENO || rec.state == FileState.OVERENO || rec.state == FileState.LOKALNE_CHYBI
             if (hasLocal) store.upsert(rec.copy(state = FileState.NEZNAMY)) else store.remove(rec.key)
@@ -63,6 +65,8 @@ class LocalCheck(private val store: FileStore, private val local: LocalFiles) {
             } else if (size != fresh.key.size) {
                 store.upsert(fresh.copy(state = FileState.LOKALNE_CHYBI, errorReason = "lokální kopie má jinou velikost"))
                 skipped += fresh to "jiná velikost lokální kopie"
+            } else if (store.all().any { it.key != fresh.key && it.localPath == path }) {
+                skipped += fresh to "kopii sdílí jiný záznam (stejné jméno), mazání zamítnuto"
             } else ok += fresh
         }
         return ok to skipped

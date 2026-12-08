@@ -16,7 +16,18 @@ import com.nicky.rincewinder.core.DeleteFlow
 import com.nicky.rincewinder.core.DeleteOutcome
 import com.nicky.rincewinder.core.FileKey
 import com.nicky.rincewinder.core.FileRecord
+import com.nicky.rincewinder.core.BrowseItem
+import com.nicky.rincewinder.core.CardBrowser
+import com.nicky.rincewinder.core.FileMeta
 import com.nicky.rincewinder.core.FirstPairing
+import com.nicky.rincewinder.core.ListQuery
+import com.nicky.rincewinder.core.LocalEntry
+import com.nicky.rincewinder.core.LocalOps
+import com.nicky.rincewinder.core.LsEntry
+import com.nicky.rincewinder.core.OpOutcome
+import com.nicky.rincewinder.core.RenameItem
+import com.nicky.rincewinder.core.SortKey
+import com.nicky.rincewinder.core.ViewMode
 import com.nicky.rincewinder.core.PmParse
 import com.nicky.rincewinder.core.QrPairing
 import com.nicky.rincewinder.core.lsCard
@@ -82,12 +93,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun listCard(host: String) {
         val ls = withContext(Dispatchers.IO) { runCatching { a.finder.client(host).lsCard() }.getOrNull() } ?: return
         if (!prefs.firstPairingDone && store.isEmpty()) {
-            val arw = ls.filter { it.isArw }
+            val arw = ls.filter { it.matches(prefs.fileTypes) }
             pendingLs = ls
             _firstPairingAsk.value = arw.size to arw.sumOf { it.size }
             return
         }
-        withContext(Dispatchers.IO) { Reconciler(store).reconcile(ls, System.currentTimeMillis()) }
+        withContext(Dispatchers.IO) { Reconciler(store, prefs.fileTypes).reconcile(ls, System.currentTimeMillis()) }
     }
 
     fun answerFirstPairing(choice: FirstPairing) {
@@ -96,7 +107,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         prefs.firstPairingDone = true
         viewModelScope.launch(Dispatchers.IO) {
             val today = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
-            Reconciler(store).reconcile(ls, System.currentTimeMillis(), choice, today)
+            Reconciler(store, prefs.fileTypes).reconcile(ls, System.currentTimeMillis(), choice, today)
         }
     }
 
@@ -135,6 +146,147 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val same = agentMd5 == localMd5
             store.update(rec.key) { it.copy(state = if (same) com.nicky.rincewinder.core.FileState.OVERENO else com.nicky.rincewinder.core.FileState.CHYBA, md5Agent = agentMd5, md5Local = localMd5, errorReason = if (same) null else "MD5 nesedí") }
         }.onFailure { say("Ověření selhalo: ${it.message}") }
+    }
+
+    // --- Správce souborů (docs/NAVRH_F6) ---
+
+    /** Zobrazení seznamu snímků; ukládá se do Prefs, aby přežilo restart. */
+    data class ViewSettings(val mode: ViewMode, val columns: Int, val groupByDay: Boolean)
+
+    private val _view = MutableStateFlow(ViewSettings(prefs.viewMode, prefs.gridColumns, prefs.groupByDay))
+    val view: StateFlow<ViewSettings> get() = _view
+    fun setView(v: ViewSettings) {
+        prefs.viewMode = v.mode; prefs.gridColumns = v.columns; prefs.groupByDay = v.groupByDay
+        _view.value = ViewSettings(prefs.viewMode, prefs.gridColumns, prefs.groupByDay)
+    }
+
+    private val _query = MutableStateFlow(prefs.defaultQuery())
+    val query: StateFlow<ListQuery> get() = _query
+    fun setQuery(q: ListQuery) {
+        prefs.sortKey = q.sort; prefs.sortDescending = q.descending
+        _query.value = q
+    }
+
+    /** Operace nad kopiemi na Pixelu; chyba přístupu ke složce se ohlásí a vrátí null. */
+    private suspend fun <T> localOp(label: String, block: (LocalOps, SafLocalFiles) -> T): T? = withContext(Dispatchers.IO) {
+        val l = localFiles() ?: run { say("Složka na Pixelu není dostupná — vyber ji znovu"); return@withContext null }
+        runCatching { block(LocalOps(store, l), l) }.getOrElse { e -> say("$label selhalo: ${e.message}"); null }
+    }
+
+    /** Shrnutí výsledku pro hlášku: „3 hotovo, 1 nešlo: důvod“. */
+    fun summarize(label: String, o: OpOutcome): String {
+        val parts = ArrayList<String>()
+        parts += "$label: ${o.done.size} hotovo"
+        if (o.failed.isNotEmpty()) parts += "${o.failed.size} nešlo (${o.failed.first().second}${if (o.failed.size > 1) ", …" else ""})"
+        if (o.warnings.isNotEmpty()) parts += o.warnings.first()
+        return parts.joinToString(" · ")
+    }
+
+    suspend fun renamePreview(recs: List<FileRecord>, pattern: String): List<RenameItem> =
+        localOp("Náhled přejmenování") { ops, _ -> ops.previewRename(recs, pattern) } ?: emptyList()
+
+    suspend fun renameByPattern(recs: List<FileRecord>, pattern: String) {
+        localOp("Přejmenování") { ops, _ -> ops.renameByPattern(recs, pattern) }?.let { say(summarize("Přejmenováno", it)) }
+    }
+
+    suspend fun renameOne(rec: FileRecord, newName: String) {
+        localOp("Přejmenování") { ops, _ -> ops.renameOne(rec, newName) }?.let { say(summarize("Přejmenováno", it)) }
+    }
+
+    suspend fun moveTo(recs: List<FileRecord>, destDir: String) {
+        localOp("Přesun") { ops, _ -> ops.move(recs, destDir) }?.let { say(summarize("Přesunuto", it)) }
+    }
+
+    suspend fun copyTo(recs: List<FileRecord>, destDir: String) {
+        localOp("Kopírování") { ops, _ -> ops.copy(recs, destDir) }?.let { say(summarize("Zkopírováno", it)) }
+    }
+
+    suspend fun deleteLocalPreview(recs: List<FileRecord>): Pair<List<FileRecord>, List<Pair<FileRecord, String>>> =
+        localOp("Kontrola") { ops, _ -> ops.deletableLocal(recs) } ?: (emptyList<FileRecord>() to recs.map { it to "složka nedostupná" })
+
+    suspend fun deleteLocal(recs: List<FileRecord>) {
+        localOp("Mazání kopií") { ops, _ -> ops.deleteLocal(recs) }?.let { say(summarize("Smazáno z Pixelu", it)) }
+    }
+
+    suspend fun setMeta(recs: List<FileRecord>, change: (FileRecord) -> FileRecord) {
+        localOp("Úprava metadat") { ops, _ -> ops.setMeta(recs, change) }?.let { if (it.failed.isNotEmpty() || it.warnings.isNotEmpty()) say(summarize("Uloženo", it)) }
+    }
+
+    /** Otočí náhled (a sidecar) o [step] stupňů; základ je otočení z ARW, které Thumbs zná z hlavičky souboru. */
+    suspend fun rotate(recs: List<FileRecord>, step: Int) {
+        val base = HashMap<FileKey, Int>()
+        for (r in recs) base[r.key] = if (r.orientation != 0) 0 else runCatching { thumbs.arwDegrees(r.key, r.cardPath) { client() } }.getOrDefault(0)
+        localOp("Otočení") { ops, _ -> ops.setMeta(recs) { r -> r.copy(orientation = FileMeta.rotated(r, base[r.key] ?: 0, step)) } }
+            ?.let { if (it.failed.isNotEmpty() || it.warnings.isNotEmpty()) say(summarize("Otočeno", it)) }
+    }
+
+    suspend fun syncSidecars() {
+        localOp("Zápis XMP") { ops, _ -> ops.syncSidecars(store.all()) }?.let { say(summarize("XMP zapsáno", it)) }
+    }
+
+    /** Ověří MD5 vybraných „staženo, neověřeno“; kopie se porovná s tělem stejně jako u „Ověřit MD5“ v detailu. */
+    suspend fun verifySelected(recs: List<FileRecord>) {
+        val todo = recs.filter { it.state == com.nicky.rincewinder.core.FileState.STAZENO }
+        if (todo.isEmpty()) { say("Nic k ověření (jen „staženo, neověřeno“)"); return }
+        for (r in todo) verifyMd5(r)
+        say("Ověřeno: ${todo.size}")
+    }
+
+    suspend fun localRoot(): String? = withContext(Dispatchers.IO) { localFiles()?.rootPath() }
+
+    suspend fun listLocal(dirPath: String?): Result<List<LocalEntry>> = withContext(Dispatchers.IO) {
+        val l = localFiles() ?: return@withContext Result.failure(java.io.IOException("Složka na Pixelu není dostupná"))
+        runCatching { l.list(dirPath) }
+    }
+
+    suspend fun mkdirLocal(parent: String?, name: String): Result<String> = withContext(Dispatchers.IO) {
+        val l = localFiles() ?: return@withContext Result.failure(java.io.IOException("Složka na Pixelu není dostupná"))
+        runCatching {
+            com.nicky.rincewinder.core.NamePattern.validName(name)?.let { throw java.io.IOException(it) }
+            l.mkdir(parent, name)
+        }
+    }
+
+    /** Záznam, jehož kopie leží na [path] (soubory ve správci Pixelu jsou jen cesty). */
+    fun recordForLocal(path: String): FileRecord? = store.all().firstOrNull { it.localPath == path }
+
+    suspend fun renameLocalFile(path: String, newName: String) {
+        val rec = recordForLocal(path)
+        if (rec != null) return renameOne(rec, newName)
+        localOp("Přejmenování") { _, l ->
+            com.nicky.rincewinder.core.NamePattern.validName(newName)?.let { throw java.io.IOException(it) }
+            l.rename(path, newName)
+        }?.let { say("Přejmenováno na $newName") }
+    }
+
+    /** Smazání souboru ve správci Pixelu: kopie snímku jde přes pravidla (ne poslední kopie), ostatní soubory přímo. */
+    suspend fun deleteLocalFile(path: String) {
+        val rec = recordForLocal(path)
+        if (rec != null) return deleteLocal(listOf(rec))
+        localOp("Mazání") { _, l -> l.delete(path) }?.let { say(if (it) "Smazáno" else "Soubor nejde smazat") }
+    }
+
+    suspend fun browseCard(path: String, sort: SortKey, descending: Boolean): Result<List<BrowseItem>> = withContext(Dispatchers.IO) {
+        val c = client() ?: return@withContext Result.failure(java.io.IOException("Tělo není dostupné"))
+        runCatching { CardBrowser(c, store).list(path, sort, descending) }
+    }
+
+    /** Zařadí soubor z procházení karty do fronty; stahuje se stejným ověřovaným přenosem jako ARW. */
+    suspend fun enqueueFromCard(entry: LsEntry): Boolean = withContext(Dispatchers.IO) {
+        val c = client() ?: return@withContext false
+        CardBrowser(c, store).enqueue(entry, System.currentTimeMillis()) != null
+    }
+
+    // --- Nastavení těla přes Agenta (jen Agent 0.3+, klíč z QR; vždy po výslovném potvrzení v UI) ---
+
+    suspend fun setBodyClock(): String = withContext(Dispatchers.IO) {
+        val c = client() ?: return@withContext "Tělo není dostupné"
+        runCatching { c.setClock(System.currentTimeMillis()) }.getOrElse { "Nepovedlo se: ${it.message}" }
+    }
+
+    suspend fun setBodyAutoPowerOff(value: Int): String = withContext(Dispatchers.IO) {
+        val c = client() ?: return@withContext "Tělo není dostupné"
+        runCatching { c.setAutoPowerOff(value) }.getOrElse { "Nepovedlo se: ${it.message}" }
     }
 
     // --- Apky (ADB) ---
