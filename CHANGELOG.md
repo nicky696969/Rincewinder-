@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.1.0 STRAYLIGHT — 19. 12. 2026 (větev `straylight`)
+
+Nové ID `com.nicky.straylight` (instaluje se vedle Rincewinderu 1.0), sestavení v GitHub Actions, podpis mimo GitHub
+(`tools/sign_v2.py`, klíč u Nickyho). Obsahuje celou F6 níže. Na Pixelu zatím neověřeno.
+
+### Nové
+- **Identita STRAYLIGHT**: palety NOC (jantar na matné černé) a DAY:HI-CON (Nastavení → Vzhled), monospace, 1px linky, bez zaoblení.
+- **Prohlížeč** na celou obrazovku: listování, štípnutí a dvojklep = zoom, 1:1 na nejostřejší místo, překryvy OSTROST (hrany) a
+  PŘEPALY (zebra PRV z vloženého JPEG), histogram s podílem přepalu a slité černé, rychlé hodnocení ✕/1–5, OPTIC.
+- **OPTIC** (sklo a clona k sérii): čelo objektivu s čísly clon a lamelami, značka `rw:LensCode` / `rw:FNumber` do XMP sidecaru;
+  seznam skel v Nastavení (přidat, odebrat, vložit CSV z registru nebo ze souboru).
+- **Diagnostika**: přehled spojení s měřením odezvy (10× ping), historie akcí a chyb (`history.tsv`), balík diagnostiky ZIP
+  (bez klíče z QR), logcat těla (jen čtení).
+- Mřížka 2–4 sloupce, přepínání štípnutím.
+
+
 ## Nevydáno — F6 (pracovní strom, 21. 11. 2026)
 
 Návrh a stav: `docs/NAVRH_F6_SOUBORY_A_NASTAVENI.md`. Nic z toho není commitnuté, nasazené na tělo ani projeté na Pixelu (testy jádra a překlad ano).
