@@ -111,14 +111,15 @@ fun Viewer(vm: AppViewModel, list: List<FileRecord>, start: FileRecord, onEdit: 
     var showClip by remember { mutableStateOf(false) }
     var showHist by remember { mutableStateOf(true) }
     var zoomed by remember { mutableStateOf(false) }
-    var oneToOne by remember { mutableStateOf(0) }
+    // 1:1 jako (stránka, pořadí stisku): po přelistování se jiná stránka sama nepřiblíží (revize 19. 12.)
+    var oneToOne by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     val scope = rememberCoroutineScope()
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(Modifier.fillMaxSize().background(Palette.Ground)) {
-            HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !zoomed, key = { list[it].key.name + list[it].key.size }) { page ->
+            HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !zoomed, key = { "${list[it].key.name}|${list[it].key.size}|${list[it].key.mtime}" }) { page ->
                 val rec = records.firstOrNull { it.key == list[page].key } ?: list[page]
-                ViewerPage(vm, rec, showEdges, showClip, if (page == pager.currentPage) oneToOne else 0, onZoom = { if (page == pager.currentPage) zoomed = it })
+                ViewerPage(vm, rec, showEdges, showClip, oneToOne?.takeIf { it.first == page }?.second ?: 0, onZoom = { if (page == pager.currentPage) zoomed = it })
             }
             val rec = records.firstOrNull { it.key == list.getOrNull(pager.currentPage)?.key } ?: list.getOrNull(pager.currentPage) ?: start
 
@@ -145,7 +146,7 @@ fun Viewer(vm: AppViewModel, list: List<FileRecord>, start: FileRecord, onEdit: 
                     Chip("OSTROST", showEdges) { showEdges = !showEdges }
                     Chip("PŘEPALY", showClip) { showClip = !showClip }
                     Chip("HISTOGRAM", showHist) { showHist = !showHist }
-                    Chip("1:1") { oneToOne++ }
+                    Chip("1:1") { oneToOne = pager.currentPage to ((oneToOne?.second ?: 0) + 1) }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Column(Modifier.weight(1f)) {

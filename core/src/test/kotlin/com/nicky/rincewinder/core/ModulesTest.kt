@@ -75,6 +75,8 @@ class ModulesTest {
         assertEquals(listOf("TAK50", "JUP37"), r.lenses.map { it.code })
         assertEquals(1.4, r.lenses[0].fMax); assertEquals(22.0, r.lenses[1].fMin)
         assertEquals(2, r.errors.size)
+        val comma = Optic.parse("TAK50,Takumar 50,1,4,16")
+        assertTrue(comma.lenses.isEmpty() && comma.errors.single().contains("středník"))
         val back = Optic.parse(Optic.encode(r.lenses))
         assertEquals(r.lenses, back.lenses)
     }
@@ -85,6 +87,7 @@ class ModulesTest {
         val x = Sidecar.render(rec)
         assertTrue(x.contains("rw:LensCode=\"TAK50\"") && x.contains("rw:FNumber=\"2.8\""))
         assertFalse(Sidecar.render(rec.copy(lensCode = null, fNumber = null, rating = 1)).contains("LensCode"))
+        assertTrue(Sidecar.appliesTo("A.ARW")); assertFalse(Sidecar.appliesTo("A.JPG")); assertFalse(Sidecar.appliesTo("a.jpeg"))
     }
 
     @Test fun `historie - zapis, cteni, orez, druh`() {

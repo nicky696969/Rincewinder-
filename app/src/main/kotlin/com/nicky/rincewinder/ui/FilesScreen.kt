@@ -368,6 +368,8 @@ private fun DeleteDialog(vm: AppViewModel, selected: List<FileRecord>, onClose: 
     var holding by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
     var working by remember { mutableStateOf(false) }
+    // mazání běží v scope dialogu, ne v efektu vázaném na prst: puštění prstu ho nesmí zrušit (revize 19. 12.)
+    val delScope = rememberCoroutineScope()
     LaunchedEffect(selected) { preview = vm.deletePreview(selected) }
     LaunchedEffect(holding) {
         if (holding) {
@@ -375,11 +377,15 @@ private fun DeleteDialog(vm: AppViewModel, selected: List<FileRecord>, onClose: 
             while (holding && progress < 1f) { progress = (System.currentTimeMillis() - start) / 1500f; delay(30) }
             if (holding && progress >= 1f && !working) {
                 working = true
-                val out = vm.deleteFromCard(preview?.first ?: emptyList())
-                if (out != null) vm.say("${Format.plural(out.deleted.size, "soubor smazán", "soubory smazány", "souborů smazáno")} z karty" +
-                    (if (out.changedOnCard.isNotEmpty()) ", ${out.changedOnCard.size} změněno na kartě (nesmazáno)" else "") +
-                    (if (out.skipped.isNotEmpty()) ", ${out.skipped.size} vynecháno" else ""))
-                onClose(out != null)
+                val todo = preview?.first ?: emptyList()
+                delScope.launch {
+                    val out = vm.deleteFromCard(todo)
+                    if (out != null) vm.say("${Format.plural(out.deleted.size, "soubor smazán", "soubory smazány", "souborů smazáno")} z karty" +
+                        (if (out.changedOnCard.isNotEmpty()) ", ${out.changedOnCard.size} změněno na kartě (nesmazáno)" else "") +
+                        (if (out.skipped.isNotEmpty()) ", ${out.skipped.size} vynecháno" else ""))
+                    working = false
+                    onClose(out != null)
+                }
             }
         } else progress = 0f
     }

@@ -92,7 +92,7 @@ class LocalOps(private val store: FileStore, private val fs: LocalFileOps) {
                 try {
                     // sidecar musí jít s RAWem; cíl sidecaru se ověří předem, ať se nic nerozdělí
                     val oldSc = Sidecar.pathFor(fs, path)
-                    val hasSc = fs.exists(oldSc)
+                    val hasSc = Sidecar.appliesTo(fs.nameOf(path)) && fs.exists(oldSc)
                     val newScName = Sidecar.nameFor(it.newName)
                     if (hasSc && fs.exists(fs.siblingPath(oldSc, newScName))) { failed += it.rec.key to "cíl sidecaru už existuje ($newScName)"; continue }
                     val np = fs.rename(path, it.newName)
@@ -126,7 +126,7 @@ class LocalOps(private val store: FileStore, private val fs: LocalFileOps) {
                     // sidecar jde s RAWem (kopie bez kontroly MD5, je to pár stovek bajtů)
                     val oldSc = Sidecar.pathFor(fs, path)
                     var scMoved = true
-                    if (fs.exists(oldSc)) {
+                    if (Sidecar.appliesTo(name) && fs.exists(oldSc)) {
                         scMoved = runCatching { fs.copyTo(oldSc, destDir); fs.delete(oldSc) }.isSuccess
                         if (!scMoved) warn += "$name: sidecar se nepřesunul"
                     }

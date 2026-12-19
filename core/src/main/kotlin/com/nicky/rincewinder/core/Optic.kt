@@ -72,6 +72,8 @@ object Optic {
             val sep = when { ';' in line -> ";"; '\t' in line -> "\t"; else -> "," }
             val cols = splitCsv(line, sep[0]).map { it.trim().trim('"') }
             if (cols.size < 3) { errors += "řádek ${i + 1}: málo sloupců"; return@forEachIndexed }
+            // u oddělovače „,“ by desetinná čárka rozdělila číslo (1,4 → 1 a 4): víc než 4 sloupce je chyba
+            if (sep == "," && cols.size > 4) { errors += "řádek ${i + 1}: nejednoznačné čárky, použij středník"; return@forEachIndexed }
             val fMax = num(cols[2])
             if (fMax == null) { if (i > 0) errors += "řádek ${i + 1}: chybí největší clona"; return@forEachIndexed }
             val code = cols[0].uppercase()

@@ -127,12 +127,13 @@ fun ApertureFace(lens: Lens, f: Double?, onPick: (Double) -> Unit, modifier: Mod
 /** Dialog „Sklo a clona“ pro vybrané snímky: zapíše značku do záznamů a XMP sidecaru (rw:LensCode, rw:FNumber). */
 @Composable
 fun OpticDialog(vm: AppViewModel, recs: List<FileRecord>, onClose: () -> Unit) {
-    val scope = rememberCoroutineScope()
     val lenses = remember { vm.prefs.lenses }
     val sameLens = recs.map { it.lensCode }.distinct().singleOrNull()
     val sameF = recs.map { it.fNumber }.distinct().singleOrNull()
     var code by remember { mutableStateOf(sameLens ?: vm.prefs.lastLens?.takeIf { c -> lenses.any { it.code == c } }) }
-    var f by remember { mutableStateOf(sameF ?: vm.prefs.lastF) }
+    val startLens = lenses.firstOrNull { it.code == code }
+    // výchozí clona jen z rozsahu zvoleného skla (revize 19. 12.)
+    var f by remember { mutableStateOf(sameF ?: vm.prefs.lastF?.takeIf { lf -> startLens == null || (lf >= startLens.fMax - 0.01 && lf <= startLens.fMin + 0.01) }) }
     val lens = lenses.firstOrNull { it.code == code }
     AlertDialog(
         onDismissRequest = onClose, containerColor = Palette.Panel, shape = Chamfer,
@@ -162,7 +163,7 @@ fun OpticDialog(vm: AppViewModel, recs: List<FileRecord>, onClose: () -> Unit) {
                 val c = code; val ff = f
                 if (c != null) vm.prefs.lastLens = c
                 if (ff != null) vm.prefs.lastF = ff
-                scope.launch { vm.setMeta(recs) { it.copy(lensCode = c, fNumber = ff) }; vm.say("OPTIC ${Optic.tag(c, ff)} → ${recs.size}") }
+                vm.applyOptic(recs, c, ff)
                 onClose()
             }) { Text("Zapsat") }
         },

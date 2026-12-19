@@ -123,11 +123,15 @@ fun DiagScreen(vm: AppViewModel, modifier: Modifier) {
                         withContext(Dispatchers.IO) {
                             runCatching {
                                 val l = SafLocalFiles(vm.getApplication<android.app.Application>(), android.net.Uri.parse(tree))
-                                val p = l.partPath(name)
+                                // jméno s časem: druhé stažení téhož dne nesmí skončit na „cíl už existuje“
+                                val stamp = java.text.SimpleDateFormat("HHmmss", java.util.Locale.ROOT).format(java.util.Date())
+                                val target = name.substringBeforeLast('.') + "_" + stamp + "." + name.substringAfterLast('.')
+                                val p = l.partPath(target)
                                 l.delete(p)
                                 c.openFile(name).use { fs -> l.appendFrom(p, fs.input) }
-                                l.finish(p, l.targetPath(name))
-                            }.onSuccess { vm.say("$name staženo") }.onFailure { vm.say("$name: ${it.message}") }
+                                l.finish(p, l.targetPath(target))
+                                target
+                            }.onSuccess { vm.say("$name staženo jako $it") }.onFailure { vm.say("$name: ${it.message}") }
                         }
                     }
                 }, enabled = st != null, color = Palette.Link)

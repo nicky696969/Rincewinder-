@@ -206,11 +206,35 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         localOp("Kopírování") { ops, _ -> ops.copy(recs, destDir) }?.let { say(summarize("Zkopírováno", it)) }
     }
 
-    suspend fun deleteLocalPreview(recs: List<FileRecord>): Pair<List<FileRecord>, List<Pair<FileRecord, String>>> =
-        localOp("Kontrola") { ops, _ -> ops.deletableLocal(recs) } ?: (emptyList<FileRecord>() to recs.map { it to "složka nedostupná" })
+    /**
+     * Které záznamy jsou TEĎ na kartě (jméno + velikost v jejich složce). Uložený stav může být starý: karta mohla být
+     * mezitím naformátovaná ve foťáku (revize 19. 12.). null = tělo nepřipojené, nejde ověřit.
+     */
+    private suspend fun onCardNow(recs: List<FileRecord>): Set<String>? = withContext(Dispatchers.IO) {
+        val c = client() ?: return@withContext null
+        runCatching {
+            recs.map { it.cardDir }.distinct().flatMap { dir -> c.ls(dir).filter { !it.isDir }.map { "$dir/${it.name}:${it.size}" } }.toSet()
+        }.getOrNull()
+    }
+
+    suspend fun deleteLocalPreview(recs: List<FileRecord>): Pair<List<FileRecord>, List<Pair<FileRecord, String>>> {
+        val (can, skipped) = localOp("Kontrola") { ops, _ -> ops.deletableLocal(recs) } ?: return emptyList<FileRecord>() to recs.map { it to "složka nedostupná" }
+        val live = onCardNow(can) ?: return emptyList<FileRecord>() to (skipped + can.map { it to "tělo nepřipojené: nejde ověřit, že kopie na kartě ještě je" })
+        val (ok, gone) = can.partition { "${it.cardPath}:${it.key.size}" in live }
+        return ok to (skipped + gone.map { it to "na kartě už není, na Pixelu je jediná kopie" })
+    }
 
     suspend fun deleteLocal(recs: List<FileRecord>) {
-        localOp("Mazání kopií") { ops, _ -> ops.deleteLocal(recs) }?.let { say(summarize("Smazáno z Pixelu", it)) }
+        // znovu těsně před mazáním: mezi náhledem a podržením se karta mohla změnit
+        val live = onCardNow(recs) ?: return say("Mazání kopií zrušeno: tělo nepřipojené, nejde ověřit kartu")
+        val ok = recs.filter { "${it.cardPath}:${it.key.size}" in live }
+        if (ok.size < recs.size) say("${recs.size - ok.size} vynecháno: na kartě už nejsou")
+        localOp("Mazání kopií") { ops, _ -> ops.deleteLocal(ok) }?.let { say(summarize("Smazáno z Pixelu", it)) }
+    }
+
+    /** OPTIC: zápis značky skla a clony; běží ve viewModelScope, aby ho zavření dialogu nezrušilo. */
+    fun applyOptic(recs: List<FileRecord>, code: String?, f: Double?) {
+        viewModelScope.launch { setMeta(recs) { it.copy(lensCode = code, fNumber = f) }; say("OPTIC ${com.nicky.rincewinder.core.Optic.tag(code, f)} → ${recs.size}") }
     }
 
     suspend fun setMeta(recs: List<FileRecord>, change: (FileRecord) -> FileRecord) {

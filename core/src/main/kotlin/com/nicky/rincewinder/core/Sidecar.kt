@@ -42,6 +42,9 @@ object Sidecar {
 
     fun nameFor(rawName: String) = rawName.substringBeforeLast('.', rawName) + ".xmp"
 
+    /** Sidecar jen k RAW: JPG nese XMP v sobě a `X.JPG` by sdílel `X.xmp` s `X.ARW` (revize 19. 12.). */
+    fun appliesTo(name: String) = FileTypes.ext(name) !in setOf("JPG", "JPEG")
+
     fun isOurs(bytes: ByteArray?) = bytes != null && String(bytes, Charsets.UTF_8).contains(MARKER)
 
     private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
@@ -78,6 +81,7 @@ object Sidecar {
     /** Srovná sidecar s [rec]: zapíše, odstraní (když už není co zapisovat) nebo nechá. */
     @Throws(IOException::class)
     fun sync(fs: LocalFileOps, rec: FileRecord): SidecarResult {
+        if (!appliesTo(rec.key.name)) return SidecarResult.Unchanged
         val raw = rec.localPath ?: return SidecarResult.NoCopy
         if (!fs.exists(raw)) return SidecarResult.NoCopy
         val sc = pathFor(fs, raw)

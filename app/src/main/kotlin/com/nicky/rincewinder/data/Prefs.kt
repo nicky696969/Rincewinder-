@@ -113,8 +113,8 @@ class Prefs(ctx: Context) {
         set(v) = p.edit { putString("lastLens", v) }
 
     var lastF: Double?
-        get() = p.getFloat("lastF", 0f).takeIf { it > 0f }?.toDouble()
-        set(v) = p.edit { putFloat("lastF", (v ?: 0.0).toFloat()) }
+        get() = p.getString("lastFs", null)?.toDoubleOrNull()?.takeIf { it > 0 }
+        set(v) = p.edit { putString("lastFs", v?.let { com.nicky.rincewinder.core.Optic.format(it) }) }
 
     /** Výchozí dotaz na seznam souborů podle uloženého nastavení. */
     fun defaultQuery() = ListQuery(sort = sortKey, descending = sortDescending, state = defaultFilter)
