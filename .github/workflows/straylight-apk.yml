@@ -27,14 +27,19 @@ jobs:
         run: |
           set -o pipefail
           chmod +x gradlew
-          ./gradlew --no-daemon --stacktrace --continue :core:test :dadb-fork:test :app:assembleRelease 2>&1 | tee build.log
+          ./gradlew --no-daemon --continue :core:test :dadb-fork:test :app:assembleRelease 2>&1 | tee build.log
       - name: Výsledek do větve straylight-apk
         if: always()
         run: |
           mkdir -p out/tests
           cp app/build/outputs/apk/release/*.apk out/ 2>/dev/null || true
           tail -n 500 build.log > out/build-tail.log 2>/dev/null || true
-          grep -nE "^e: |^w: .*deprecated|error:|FAILED|BUILD (SUCCESSFUL|FAILED)|What went wrong" build.log > out/errors.log 2>/dev/null || true
+          head -n 80 build.log > out/build-head.log 2>/dev/null || true
+          grep -nE -A 14 "What went wrong" build.log > out/errors.log 2>/dev/null || true
+          grep -nE "^e: |^w: .*(deprecated|unused)|FAILED|BUILD (SUCCESSFUL|FAILED)" build.log >> out/errors.log 2>/dev/null || true
+          # chyby i jako anotace běhu (čitelné přes check-runs API, kde je cesta Actions zavřená)
+          grep -E "^e: " build.log | head -n 10 | sed 's/^/::error::/' || true
+          grep -E -A 3 "What went wrong" build.log | grep -vE "What went wrong|^--$" | head -n 10 | sed 's/^/::warning::/' || true
           find . -path '*/build/test-results/test/*.xml' -exec cp {} out/tests/ \; 2>/dev/null || true
           {
             echo "status=${{ steps.build.outcome }}"

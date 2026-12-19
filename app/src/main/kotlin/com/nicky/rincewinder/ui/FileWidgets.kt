@@ -31,7 +31,7 @@ import com.nicky.rincewinder.core.FileRecord
 internal fun Chip(text: String, on: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
     Box(
         Modifier.background(if (on) Palette.Sodium else Color.Transparent)
-            .border(1.dp, if (on) Palette.Sodium else Color(0xFF3A4652))
+            .border(1.dp, if (on) Palette.Ink else Palette.Line)
             .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 10.dp, vertical = 7.dp),
     ) {
         Text(
@@ -50,10 +50,11 @@ internal fun starsText(rating: Int): String = when {
 }
 
 internal fun labelColor(label: String?): Color = when (label?.lowercase()) {
-    "red" -> Palette.Red
-    "yellow" -> Palette.SodiumLight
-    "green" -> Palette.Teal
-    "blue" -> Palette.LedBlue
+    // barvy štítků jsou data (Lightroom), ne tokeny UI: drží si skutečný odstín v obou paletách
+    "red" -> Color(0xFFFF4D3D)
+    "yellow" -> Color(0xFFFFD400)
+    "green" -> Color(0xFF4CD964)
+    "blue" -> Color(0xFF4DA3FF)
     "purple" -> Color(0xFFB993FF)
     else -> Palette.Mute
 }

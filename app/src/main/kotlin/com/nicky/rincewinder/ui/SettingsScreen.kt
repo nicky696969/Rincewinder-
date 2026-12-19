@@ -63,6 +63,15 @@ fun SettingsScreen(vm: AppViewModel, modifier: Modifier, onClose: () -> Unit) {
         }
         Text("Nastavení", color = Palette.Text, fontSize = 17.sp, fontWeight = FontWeight.Light)
 
+        Section("Vzhled") {
+            Label("Paleta")
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Chip("NOC", !Palette.day) { Palette.day = false; prefs.dayHiCon = false }
+                Chip("DAY:HI-CON", Palette.day) { Palette.day = true; prefs.dayHiCon = true }
+            }
+            Text("NOC: jantar na matné černé, šetří oči a noční vidění. DAY:HI-CON: bílá a ledový azur pro přímé slunce.", color = Palette.Mute, fontSize = 11.sp)
+        }
+
         Section("Stahování") {
             Label("Souběžné přenosy")
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

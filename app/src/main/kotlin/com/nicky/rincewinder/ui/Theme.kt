@@ -1,68 +1,108 @@
 package com.nicky.rincewinder.ui
 
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
 
 /**
- * „Dvě světla · beton“ (zvoleno Nickym 8. 11. 2026, náhled mimo repo): nahoře modrá hodina a LED,
- * dole sodíková lampa; beton nemá vlastní barvu, nese světlo. Barvy odvozené z měření všech 435
- * snímků na kartě (výrazně teplé 190, výrazně chladné 68). Dynamické barvy Pixelu se nepoužívají —
- * na Nickyho tapetě vycházely šedé a mazaly identitu.
+ * Identita STRAYLIGHT (rozhodnutí Nickyho 9. 12. 2026, tokeny z artefaktu „STRAYLIGHT“ — Design System):
+ * matná černá, fosforový jantar pro text a aktivní prvky, tlumený azur pro spojení a metadata,
+ * 1px linky, nic zaoblené, monospace. Dvě palety: NOC (výchozí) a DAY:HI-CON (bez jantaru, bílá + ledový azur).
+ *
+ * Staré názvy z „Dvě světla · beton“ zůstávají jako aliasy, aby zbytek UI nebylo nutné přepisovat.
  */
 object Palette {
-    // studený pól: LED pásky kolonády, modrý smrk
-    val LedWhite = Color(0xFFE9F7FF)
-    val LedBlue = Color(0xFF7FD6FF)
-    val ColdText = Color(0xFFCFEEFC)
-    val ColdLabel = Color(0xFF7FB3C2)
-    val Teal = Color(0xFF5FD3C4)
-    // teplý pól: sodíková lampa
-    val SodiumLight = Color(0xFFFFCF7A)
-    val Sodium = Color(0xFFFFB34A)
-    val SodiumDeep = Color(0xFF6A4410)
-    val WarmLabel = Color(0xFFC99A4E)
-    val OnSodium = Color(0xFF2A1604)
-    // chyby a mazání: LED hodiny v metru, vrata hasičárny
-    val Red = Color(0xFFFF6B5A)
-    // beton a text
-    val Concrete = Color(0xFF2B2E31)
-    val ConcreteDark = Color(0xFF07090B)
-    val Flat = Color(0xFF151B21)
-    val FlatBorder = Color(0xFF232B33)
-    val Text = Color(0xFFECE6DC)
-    val Mute = Color(0xFF8E9AA2)
-    val MuteWarm = Color(0xFF8E7D63)
+    /** DAY:HI-CON místo NOC; přepíná Nastavení, ukládá Prefs. Čte se jako Compose stav → změna překreslí UI. */
+    var day by mutableStateOf(false)
 
-    // původní jména, ať zbytek kódu sedí
-    val Orange = Sodium
-    val Bg = Color(0xFF0D151C)
-    val Card = Flat
-    val Divider = FlatBorder
-    val Ok = Teal
-    val Warn = Sodium
-    val Err = Red
+    // --- tokeny STRAYLIGHT ---
+    val Ground: Color get() = Color(0xFF000000)
+    val Panel: Color get() = if (day) Color(0xFF000000) else Color(0xFF0D0E10)
+    val Ink: Color get() = if (day) Color(0xFFFFFFFF) else Color(0xFFFFB000)
+    val InkDim: Color get() = if (day) Color(0xFFBDBDBD) else Color(0xFFB37B00)
+    val Line: Color get() = if (day) Color(0xFFFFFFFF) else Color(0xFF7A5400)
+    val Signal: Color get() = if (day) Color(0xFF00E5FF) else Color(0xFFFFB000)
+    val Link: Color get() = if (day) Color(0xFF00E5FF) else Color(0xFF6FA8B4)
+    val Alert: Color get() = if (day) Color(0xFFFF3B30) else Color(0xFFFF4D3D)
+    val Zebra: Color get() = if (day) Color(0xFF00E5FF) else Color(0xFFFF4D3D)
 
-    /** Pozadí obrazovky: modrá hodina nahoře → sodík dole. */
-    val Sky = Brush.verticalGradient(
-        0f to Color(0xFF13222D), 0.38f to Color(0xFF0D151C), 0.70f to Color(0xFF120E0A), 1f to Color(0xFF24170A),
+    // --- aliasy pro stávající obrazovky ---
+    val LedWhite get() = Ink
+    val LedBlue get() = Link
+    val ColdText get() = Ink
+    val ColdLabel get() = InkDim
+    val Teal get() = Link
+    val SodiumLight get() = Ink
+    val Sodium get() = Ink
+    val SodiumDeep get() = Line
+    val WarmLabel get() = InkDim
+    val OnSodium get() = Ground
+    val Red get() = Alert
+    val Concrete get() = Panel
+    val ConcreteDark get() = Ground
+    val Flat get() = Panel
+    val FlatBorder get() = Line
+    val Text get() = Ink
+    val Mute get() = InkDim
+    val MuteWarm get() = InkDim
+    val Orange get() = Ink
+    val Bg get() = Ground
+    val Card get() = Panel
+    val Divider get() = Line
+    val Ok get() = Link
+    val Warn get() = Ink
+    val Err get() = Alert
+
+    /** Dřív gradient „modrá hodina → sodík“; STRAYLIGHT má čistou matnou černou. */
+    val Sky: Brush get() = SolidColor(Ground)
+}
+
+/** Nic není zaoblené: přístroj, ne spotřební aplikace (token radius-0). */
+private val Square = CutCornerShape(0.dp)
+
+private fun mono(base: Typography): Typography {
+    fun TextStyle.m() = copy(fontFamily = FontFamily.Monospace)
+    return Typography(
+        displayLarge = base.displayLarge.m(), displayMedium = base.displayMedium.m(), displaySmall = base.displaySmall.m(),
+        headlineLarge = base.headlineLarge.m(), headlineMedium = base.headlineMedium.m(), headlineSmall = base.headlineSmall.m(),
+        titleLarge = base.titleLarge.m(), titleMedium = base.titleMedium.m(), titleSmall = base.titleSmall.m(),
+        bodyLarge = base.bodyLarge.m(), bodyMedium = base.bodyMedium.m(), bodySmall = base.bodySmall.m(),
+        labelLarge = base.labelLarge.m(), labelMedium = base.labelMedium.m(), labelSmall = base.labelSmall.m(),
     )
 }
+
+private val MonoTypography = mono(Typography())
 
 @Composable
 fun RincewinderTheme(content: @Composable () -> Unit) {
     val scheme = darkColorScheme(
-        primary = Palette.Sodium, onPrimary = Palette.OnSodium,
-        secondary = Palette.Teal, onSecondary = Color(0xFF04201C),
-        tertiary = Palette.LedBlue,
-        background = Palette.Bg, onBackground = Palette.Text,
-        surface = Palette.Flat, onSurface = Palette.Text,
-        surfaceVariant = Color(0xFF1A2229), onSurfaceVariant = Palette.Mute,
-        surfaceContainer = Palette.Flat, surfaceContainerHigh = Color(0xFF1A2229), surfaceContainerHighest = Color(0xFF1F2830),
-        outline = Color(0xFF3A4652), outlineVariant = Palette.FlatBorder,
-        error = Palette.Red,
+        primary = Palette.Ink, onPrimary = Palette.Ground,
+        secondary = Palette.Link, onSecondary = Palette.Ground,
+        tertiary = Palette.Link,
+        background = Palette.Ground, onBackground = Palette.Ink,
+        surface = Palette.Panel, onSurface = Palette.Ink,
+        surfaceVariant = Palette.Panel, onSurfaceVariant = Palette.InkDim,
+        surfaceContainer = Palette.Panel, surfaceContainerHigh = Palette.Panel, surfaceContainerHighest = Palette.Panel,
+        surfaceContainerLow = Palette.Ground, surfaceContainerLowest = Palette.Ground,
+        outline = Palette.Line, outlineVariant = Palette.Line,
+        error = Palette.Alert, onError = Palette.Ground,
     )
-    MaterialTheme(colorScheme = scheme, content = content)
+    MaterialTheme(
+        colorScheme = scheme,
+        typography = MonoTypography,
+        shapes = Shapes(extraSmall = Square, small = Square, medium = Square, large = Square, extraLarge = Square),
+        content = content,
+    )
 }

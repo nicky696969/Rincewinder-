@@ -57,6 +57,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) vm.handleIntent(intent)
+        Palette.day = vm.prefs.dayHiCon
         setContent { RincewinderTheme { Root(vm) } }
     }
 
@@ -99,7 +100,7 @@ private fun Root(vm: AppViewModel) {
         }.addOnFailureListener { vm.say("Sken selhal: ${it.message}") }
     }
 
-    // pozadí „Dvě světla“: modrá hodina nahoře, sodík dole, jemné zrno
+    // STRAYLIGHT: matná černá bez textury
     Box(Modifier.fillMaxSize().background(Palette.Sky).grain()) { Scaffold(
         containerColor = Color.Transparent,
         snackbarHost = { SnackbarHost(snack) },
@@ -115,7 +116,7 @@ private fun Root(vm: AppViewModel) {
         bottomBar = {
             Column {
                 Joint()
-                NavigationBar(containerColor = Color(0xCC0E0B08), tonalElevation = 0.dp) {
+                NavigationBar(containerColor = Palette.Panel, tonalElevation = 0.dp) {
                     Tab.entries.forEachIndexed { i, t ->
                         NavigationBarItem(
                             selected = tab == i && !showSettings, onClick = { tab = i; showSettings = false },
@@ -128,7 +129,7 @@ private fun Root(vm: AppViewModel) {
                             label = { Text(t.label.uppercase(), letterSpacing = 0.12.em, fontSize = 10.sp) },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = Palette.SodiumLight, selectedTextColor = Palette.SodiumLight,
-                                indicatorColor = Palette.Sodium.copy(alpha = 0.16f),
+                                indicatorColor = Color.Transparent,
                                 unselectedIconColor = Palette.MuteWarm, unselectedTextColor = Palette.MuteWarm,
                             ),
                         )

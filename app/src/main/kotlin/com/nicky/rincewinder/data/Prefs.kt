@@ -97,6 +97,11 @@ class Prefs(ctx: Context) {
         get() = (p.getString("namePattern", null) ?: NamePattern.DEFAULT).takeIf { SettingsRules.downloadPatternError(it) == null } ?: NamePattern.DEFAULT
         set(v) = p.edit { putString("namePattern", v) }
 
+    /** Paleta STRAYLIGHT: false = NOC (jantar na černé, výchozí), true = DAY:HI-CON (bílá a ledový azur, bez průhledností). */
+    var dayHiCon: Boolean
+        get() = p.getBoolean("dayHiCon", false)
+        set(v) = p.edit { putBoolean("dayHiCon", v) }
+
     /** Výchozí dotaz na seznam souborů podle uloženého nastavení. */
     fun defaultQuery() = ListQuery(sort = sortKey, descending = sortDescending, state = defaultFilter)
 
