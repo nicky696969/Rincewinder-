@@ -105,8 +105,8 @@ Nickyho požadavek: maximální uživatelské možnosti a pohodlí.
 | Krok | Jak |
 |---|---|
 | Build | push do větve `straylight` → `.github/workflows/straylight-apk.yml` → nepodepsané APK + `BUILD.txt`, `errors.log`, výsledky testů do větve `straylight-apk` (čti `git fetch --depth 1 … straylight-apk`; chyby jsou i v anotacích check-runs) |
-| Podpis | `python3 tools/sign_v2.py sign <KEYDIR> in.apk out.apk` (v2, RSA, ověří se sám); klíč STRAYLIGHT (otisk `1b2ccdf8…`) jen u Nickyho, nikdy do repa ani do tajemství |
-| PMCA (Android 4.1) | potřebuje v1 SHA-1: `jarsigner -digestalg SHA-1 -sigalg SHA1withRSA` na kopii, `tools/sign_v1_append.py` připojí META-INF bez posunu položek, pak `sign_v2.py` |
+| Podpis | `python3 tools/sign_v2.py sign <KEYDIR> in.apk out.apk` (v2, RSA, ověří se sám); klíč STRAYLIGHT (otisk `9bec1f36…`, nový 19. 12. 2026; záloha `straylight-signing.p12` s heslem u Nickyho) jen u Nickyho, nikdy do repa ani do tajemství. Starý `1b2ccdf8…` se nepoužívá: 1.1.0 v Pixelu je podepsaná novým |
+| PMCA (Android 4.1) | potřebuje v1 SHA-1: `jarsigner -digestalg SHA1 -sigalg SHA1withRSA` (**SHA1 bez pomlčky**: s `SHA-1` zapíše `SHA-1-Digest` a JarVerifier Androidu 4.1 zná jen `SHA1-Digest`, takže by APK bralo jako nepodepsané; Odvozeno ze zdrojů libcore 4.1, 19. 12. 2026) na kopii, `tools/sign_v1_append.py` připojí META-INF bez posunu položek, pak `sign_v2.py` |
 | ID | `com.nicky.straylight` (Rincewinder 1.0 `com.nicky.rincewinder` zůstává vedle) |
 
 ## Rozhodnutí o stacku
