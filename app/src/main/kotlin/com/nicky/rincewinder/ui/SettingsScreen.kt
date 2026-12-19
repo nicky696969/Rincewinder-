@@ -109,6 +109,7 @@ fun SettingsScreen(vm: AppViewModel, modifier: Modifier, onClose: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Chip("mřížka 2", view.mode == ViewMode.MRIZKA && view.columns == 2) { vm.setView(view.copy(mode = ViewMode.MRIZKA, columns = 2)) }
                 Chip("mřížka 3", view.mode == ViewMode.MRIZKA && view.columns == 3) { vm.setView(view.copy(mode = ViewMode.MRIZKA, columns = 3)) }
+                Chip("mřížka 4", view.mode == ViewMode.MRIZKA && view.columns == 4) { vm.setView(view.copy(mode = ViewMode.MRIZKA, columns = 4)) }
                 Chip("seznam", view.mode == ViewMode.SEZNAM) { vm.setView(view.copy(mode = ViewMode.SEZNAM)) }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -121,6 +122,8 @@ fun SettingsScreen(vm: AppViewModel, modifier: Modifier, onClose: () -> Unit) {
             Text("Hodnocení, štítky, klíčová slova a otočení se zapisují do XMP vedle kopie (NAME.xmp). RAW se nemění, cizí .xmp se nepřepisuje.", color = Palette.Mute, fontSize = 11.sp)
             GhostButton("Zapsat XMP ke všem kopiím s úpravami", { scope.launch { vm.syncSidecars() } })
         }
+
+        LensesSection(vm)
 
         val st = body.status
         Section("Tělo (Agent)") {

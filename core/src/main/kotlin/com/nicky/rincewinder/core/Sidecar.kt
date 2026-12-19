@@ -34,7 +34,7 @@ sealed interface SidecarResult {
 
 /**
  * XMP sidecar vedle lokální kopie: `NCK01518.ARW` → `NCK01518.xmp` (Adobe / ExifTool). Zapisují se jen údaje,
- * které appka sama upravuje (hodnocení, štítek, klíčová slova, otočení); kód objektivu a EXIF dělá lens_core.
+ * které appka sama upravuje (hodnocení, štítek, klíčová slova, otočení, OPTIC značka skla a clony); plný EXIF dělá lens_core.
  * Přepisuje se jen vlastní sidecar (značka [MARKER]); cizí se nechá být.
  */
 object Sidecar {
@@ -51,6 +51,9 @@ object Sidecar {
         if (rec.rating != 0) attrs.append(" xmp:Rating=\"${rec.rating.coerceIn(-1, 5)}\"")
         rec.label?.let { attrs.append(" xmp:Label=\"${esc(it)}\"") }
         if (rec.orientation != 0) attrs.append(" tiff:Orientation=\"${rec.orientation}\"")
+        // OPTIC: jen značka ve vlastním jmenném prostoru; plný zápis EXIF dělá EXIF Lens Tagger / lens_core
+        rec.lensCode?.let { attrs.append(" rw:LensCode=\"${esc(it)}\"") }
+        rec.fNumber?.let { attrs.append(" rw:FNumber=\"${Optic.format(it)}\"") }
         val kw = if (rec.keywords.isEmpty()) "" else
             "\n   <dc:subject><rdf:Bag>" + rec.keywords.joinToString("") { "<rdf:li>${esc(it)}</rdf:li>" } + "</rdf:Bag></dc:subject>"
         return """<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>

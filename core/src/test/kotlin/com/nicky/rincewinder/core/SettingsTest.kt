@@ -14,7 +14,7 @@ import kotlin.test.assertTrue
 class SettingsTest {
     @Test fun `meze nastaveni`() {
         assertEquals(1, SettingsRules.parallel(0)); assertEquals(2, SettingsRules.parallel(9)); assertEquals(2, SettingsRules.parallel(2))
-        assertEquals(2, SettingsRules.columns(1)); assertEquals(3, SettingsRules.columns(7))
+        assertEquals(2, SettingsRules.columns(1)); assertEquals(4, SettingsRules.columns(7))
         assertEquals(setOf("ARW"), SettingsRules.fileTypes(false)); assertTrue("JPG" in SettingsRules.fileTypes(true))
     }
 

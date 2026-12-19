@@ -102,10 +102,26 @@ class Prefs(ctx: Context) {
         get() = p.getBoolean("dayHiCon", false)
         set(v) = p.edit { putBoolean("dayHiCon", v) }
 
+    /** OPTIC: skla v appce (15–20 nejpoužívanějších, přání Nickyho 8. 12.). Formát `KÓD;název;fmax;fmin` po řádcích. */
+    var lenses: List<com.nicky.rincewinder.core.Lens>
+        get() = com.nicky.rincewinder.core.Optic.parse(p.getString("lenses", null) ?: DEFAULT_LENSES).lenses
+        set(v) = p.edit { putString("lenses", com.nicky.rincewinder.core.Optic.encode(v)) }
+
+    /** OPTIC: naposledy použité sklo a clona (výchozí volba dialogu). */
+    var lastLens: String?
+        get() = p.getString("lastLens", null)
+        set(v) = p.edit { putString("lastLens", v) }
+
+    var lastF: Double?
+        get() = p.getFloat("lastF", 0f).takeIf { it > 0f }?.toDouble()
+        set(v) = p.edit { putFloat("lastF", (v ?: 0.0).toFloat()) }
+
     /** Výchozí dotaz na seznam souborů podle uloženého nastavení. */
     fun defaultQuery() = ListQuery(sort = sortKey, descending = sortDescending, state = defaultFilter)
 
     companion object {
         const val DEFAULT_REPO = "nicky696969/Rincewinder-"
+        /** Jediné sklo jisté z profilu (Super-Takumar 50/1.4); ostatní si Nicky doplní nebo vloží z registru. */
+        const val DEFAULT_LENSES = "TAK50;Super-Takumar 50/1.4;1.4;16"
     }
 }

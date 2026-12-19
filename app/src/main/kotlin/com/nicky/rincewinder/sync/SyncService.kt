@@ -145,6 +145,7 @@ class SyncService : Service() {
             val summary = if (failed == 0 && unverified == 0) "$verified staženo, vše ověřeno ✓"
                 else "$verified ověřeno, $failed ${Format.plural(failed, "chyba", "chyby", "chyb")}" + (if (unverified > 0) ", $unverified neověřeno" else "")
             app.prefs.lastTransferSummary = "${Format.dateTime(System.currentTimeMillis())} · ${Format.plural(total.size, "soubor", "soubory", "souborů")} · ${Format.bytes(bytesTotal)} · $summary"
+            app.history.add(com.nicky.rincewinder.core.HistoryKind.PRENOS, app.prefs.lastTransferSummary ?: summary)
             finishWith(summary, vibrate = true)
             return
         }

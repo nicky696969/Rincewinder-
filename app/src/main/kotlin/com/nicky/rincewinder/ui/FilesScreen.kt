@@ -5,6 +5,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +52,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -69,7 +73,7 @@ import java.util.TimeZone
 
 private enum class Section(val label: String) { SNIMKY("Snímky"), KARTA("Karta"), PIXEL("Pixel") }
 
-private enum class PhotoDialog { ACTIONS, DELETE_CARD, DELETE_LOCAL, RENAME, META, MOVE, COPY, FILTER }
+private enum class PhotoDialog { ACTIONS, DELETE_CARD, DELETE_LOCAL, RENAME, META, MOVE, COPY, FILTER, OPTIC }
 
 /** Soubory: Snímky (stav, výběr, úpravy), Karta (procházení jen pro čtení), Pixel (správce kopií). */
 @Composable
@@ -164,7 +168,7 @@ private fun PhotosPane(vm: AppViewModel, modifier: Modifier) {
                 Chip(if (view.mode == ViewMode.SEZNAM) "☰ seznam" else "▦ mřížka ${view.columns}") {
                     vm.setView(when {
                         view.mode == ViewMode.SEZNAM -> view.copy(mode = ViewMode.MRIZKA, columns = 2)
-                        view.columns == 2 -> view.copy(columns = 3)
+                        view.columns < com.nicky.rincewinder.core.SettingsRules.MAX_COLUMNS -> view.copy(columns = view.columns + 1)
                         else -> view.copy(mode = ViewMode.SEZNAM)
                     })
                 }
@@ -187,7 +191,24 @@ private fun PhotosPane(vm: AppViewModel, modifier: Modifier) {
             Chip("akce ▾", on = true) { dialog = PhotoDialog.ACTIONS }
         }
 
-        Box(Modifier.weight(1f)) {
+        // štípnutí v mřížce: roztažení = méně sloupců (větší náhledy), stažení = víc sloupců (2–4)
+        Box(Modifier.weight(1f).pointerInput(view) {
+            awaitEachGesture {
+                var acc = 1f
+                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                do {
+                    val ev = awaitPointerEvent(PointerEventPass.Initial)
+                    if (ev.changes.count { it.pressed } >= 2) {
+                        acc *= ev.calculateZoom()
+                        ev.changes.forEach { it.consume() }
+                    }
+                } while (ev.changes.any { it.pressed })
+                if (view.mode == ViewMode.MRIZKA) when {
+                    acc > 1.25f && view.columns > com.nicky.rincewinder.core.SettingsRules.MIN_COLUMNS -> vm.setView(view.copy(columns = view.columns - 1))
+                    acc < 0.8f && view.columns < com.nicky.rincewinder.core.SettingsRules.MAX_COLUMNS -> vm.setView(view.copy(columns = view.columns + 1))
+                }
+            }
+        }) {
             if (shown.isEmpty()) Text(
                 if (records.isEmpty()) "Zatím nic. Připoj tělo (Domů) a načte se výpis karty." else "Filtru nic neodpovídá.",
                 color = Palette.Mute, modifier = Modifier.padding(16.dp),
@@ -230,8 +251,12 @@ private fun PhotosPane(vm: AppViewModel, modifier: Modifier) {
     }
 
     preview?.let { p ->
-        val live = records.firstOrNull { it.key == p.key } ?: p
-        PreviewDialog(vm, live, onEdit = { selected = setOf(live.key); preview = null; dialog = PhotoDialog.META }, onClose = { preview = null })
+        Viewer(
+            vm, shown.ifEmpty { listOf(p) }, p,
+            onEdit = { r -> selected = setOf(r.key); preview = null; dialog = PhotoDialog.META },
+            onOptic = { r -> selected = setOf(r.key); preview = null; dialog = PhotoDialog.OPTIC },
+            onClose = { preview = null },
+        )
     }
     val busyLocal = transfer.running
     when (dialog) {
@@ -244,6 +269,7 @@ private fun PhotosPane(vm: AppViewModel, modifier: Modifier) {
                     GhostButton("Stáhnout nové (${newSel.size})", { vm.downloadSelected(newSel.map { it.key }); selected = emptySet(); dialog = null }, enabled = newSel.isNotEmpty() && body.status != null && !transfer.running)
                     GhostButton("Ověřit MD5 (${sel.count { it.state == FileState.STAZENO }})", { scope.launch { vm.verifySelected(sel) }; dialog = null }, enabled = sel.any { it.state == FileState.STAZENO } && body.status != null)
                     GhostButton("Hodnocení, štítek, otočení…", { dialog = PhotoDialog.META })
+                    GhostButton("Sklo a clona (OPTIC)…", { dialog = PhotoDialog.OPTIC })
                     GhostButton("Přejmenovat podle vzoru…", { dialog = PhotoDialog.RENAME }, enabled = !busyLocal && sel.any { it.localPath != null })
                     GhostButton("Přesunout do složky na Pixelu…", { dialog = PhotoDialog.MOVE }, enabled = !busyLocal && sel.any { it.localPath != null })
                     GhostButton("Kopírovat do složky na Pixelu…", { dialog = PhotoDialog.COPY }, enabled = !busyLocal && sel.any { it.localPath != null })
@@ -259,6 +285,7 @@ private fun PhotosPane(vm: AppViewModel, modifier: Modifier) {
         PhotoDialog.DELETE_LOCAL -> DeleteLocalDialog(vm, sel) { ok -> dialog = null; if (ok) selected = emptySet() }
         PhotoDialog.RENAME -> RenameDialog(vm, sel.filter { it.localPath != null }) { dialog = null }
         PhotoDialog.META -> MetaDialog(vm, sel) { dialog = null }
+        PhotoDialog.OPTIC -> OpticDialog(vm, sel) { dialog = null }
         PhotoDialog.MOVE -> FolderPickerDialog(vm, "Přesunout do složky", "Přesunout sem", { d -> val s = sel; dialog = null; scope.launch { vm.moveTo(s, d) } }) { dialog = null }
         PhotoDialog.COPY -> FolderPickerDialog(vm, "Kopírovat do složky", "Kopírovat sem", { d -> val s = sel; dialog = null; scope.launch { vm.copyTo(s, d) } }) { dialog = null }
         PhotoDialog.FILTER -> FilterDialog(query, FileListing.days(total, zone), { vm.setQuery(it); selected = emptySet() }) { dialog = null }
@@ -324,54 +351,11 @@ private fun ListRow(rec: FileRecord, selected: Boolean, active: Boolean, onToggl
         Column(Modifier.weight(1f).padding(start = 10.dp)) {
             Text(rec.key.name, color = Palette.Text, fontSize = 14.sp)
             Text("${Format.dateTime(rec.key.mtime)} · ${Format.bytes(rec.key.size)} · ${Format.stateName(rec.state)}", color = Palette.Mute, fontSize = 11.sp)
+            if (rec.lensCode != null || rec.fNumber != null) Text(com.nicky.rincewinder.core.Optic.tag(rec.lensCode, rec.fNumber), color = Palette.Link, fontSize = 11.sp)
         }
         MetaBadge(rec)
         if (badge.isNotEmpty()) Text(badge, Modifier.padding(start = 8.dp), color = color, fontWeight = FontWeight.Black, fontSize = 13.sp)
     }
-}
-
-@Composable
-private fun PreviewDialog(vm: AppViewModel, rec: FileRecord, onEdit: () -> Unit, onClose: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    val big by produceState<Bitmap?>(vm.thumbs.cached(rec.key, rec.orientation), rec.key, rec.orientation) {
-        if (rec.key.name.endsWith(".ARW", ignoreCase = true)) vm.client()?.let { c -> vm.thumbs.full(rec.key, rec.cardPath, c, rec.orientation)?.let { value = it } }
-    }
-    AlertDialog(
-        onDismissRequest = onClose,
-        containerColor = Palette.Flat, shape = Chamfer,
-        title = { Text(rec.key.name, fontWeight = FontWeight.Light) },
-        text = {
-            Column {
-                big?.let { Image(it.asImageBitmap(), rec.key.name, Modifier.fillMaxWidth().recessed().padding(4.dp), contentScale = ContentScale.FillWidth) }
-                Spacer(Modifier.height(10.dp))
-                Text("${Format.dateTime(rec.key.mtime)} · ${Format.bytes(rec.key.size)}", color = Palette.Text)
-                Text(Format.stateName(rec.state), color = if (rec.state == FileState.OVERENO) Palette.Teal else Palette.Mute)
-                if (rec.rating != 0 || rec.label != null || rec.keywords.isNotEmpty()) {
-                    Text(
-                        listOfNotNull(
-                            starsText(rec.rating).ifEmpty { null }, rec.label?.let { labelName(it) },
-                            rec.keywords.takeIf { it.isNotEmpty() }?.joinToString(", "),
-                        ).joinToString(" · "),
-                        color = Palette.SodiumLight, fontSize = 12.sp,
-                    )
-                }
-                rec.localPath?.let { Format.folderOf(it)?.let { f -> Text("kopie: $f", color = Palette.Mute, fontSize = 11.sp) } }
-                rec.errorReason?.let { Text(it, color = Palette.Red) }
-                rec.md5Agent?.let { Text("MD5 $it", fontSize = 10.sp, color = Palette.Mute) }
-            }
-        },
-        confirmButton = {
-            Row {
-                TextButton(onClick = onEdit) { Text("Úpravy") }
-                when (rec.state) {
-                    FileState.STAZENO -> TextButton(onClick = { scope.launch { vm.verifyMd5(rec); onClose() } }) { Text("Ověřit MD5") }
-                    FileState.OVERENO -> Text("ověřeno ✓✓", color = Palette.Teal, modifier = Modifier.padding(12.dp))
-                    else -> if (rec.isNew) TextButton(onClick = { vm.downloadSelected(listOf(rec.key)); onClose() }) { Text("Stáhnout") }
-                }
-            }
-        },
-        dismissButton = { TextButton(onClick = onClose) { Text("Zavřít", color = Palette.ColdText) } },
-    )
 }
 
 /**

@@ -102,6 +102,11 @@ object AdbOps {
         d.pull(dst, codePath) is SyncResult.Success && dst.length() > 0
     }
 
+    /** Výpis logcatu těla (jen čtení, `logcat -d`), posledních [lines] řádků. */
+    fun logcat(host: String, lines: Int = 3000): String = open(host).use { d ->
+        d.shell("logcat -d -v time").allOutput.lineSequence().toList().takeLast(lines).joinToString("\n")
+    }
+
     fun battery(host: String): Map<String, String> = open(host).use { d ->
         d.shell("dumpsys battery").allOutput.lineSequence().mapNotNull { l ->
             val p = l.trim().split(":", limit = 2); if (p.size == 2) p[0].trim() to p[1].trim() else null

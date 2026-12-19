@@ -59,7 +59,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _toast = MutableStateFlow<String?>(null)
     val toast: StateFlow<String?> get() = _toast
     fun toastShown() { _toast.value = null }
-    fun say(msg: String) { _toast.value = msg }
+    /** Hláška pro uživatele; každá jde i do historie akcí a chyb (Diagnostika). */
+    fun say(msg: String) { _toast.value = msg; a.history.add(com.nicky.rincewinder.core.History.classify(msg), msg) }
+    val history get() = a.history
 
     /** Volba při prvním spárování čeká na uživatele (UX_WIREFRAMES §10). */
     private val _firstPairingAsk = MutableStateFlow<Pair<Int, Long>?>(null)
@@ -73,7 +75,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _body.value = _body.value.copy(searching = true)
         viewModelScope.launch {
             val s = a.finder.find()
+            val before = _body.value
             _body.value = s.copy(searching = false)
+            if (before.link != s.link || before.host != s.host)
+                a.history.add(com.nicky.rincewinder.core.HistoryKind.SPOJENI, "${s.link.name} ${s.host ?: ""} ${s.status?.agentVersion?.let { "Agent $it" } ?: ""}".trim())
             if (s.status != null) listCard(s.host!!)
         }
     }
@@ -503,4 +508,81 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Vydání s APK; chyba se vrací jako text pro řádek repa. */
     suspend fun releases(repo: String): Result<List<GhRelease>> = withContext(Dispatchers.IO) { runCatching { ApkStage.releases(repo) } }
+
+    // --- Diagnostika: spojení, balík, logcat (jen čtení z těla) ---
+
+    /** Odezva Agenta: [n]× `GET /ping`. Výsledek jde i do historie. */
+    suspend fun probeLink(n: Int = 10): com.nicky.rincewinder.core.LinkProbe.Summary = withContext(Dispatchers.IO) {
+        val c = client()
+        val samples = (1..n).map {
+            if (c == null) null else {
+                val t0 = System.nanoTime()
+                runCatching { c.ping() }.map { (System.nanoTime() - t0) / 1_000_000 }.getOrNull()
+            }
+        }
+        com.nicky.rincewinder.core.LinkProbe.summarize(samples).also { s ->
+            a.history.add(com.nicky.rincewinder.core.HistoryKind.SPOJENI,
+                if (s.okCount == 0) "odezva: Agent neodpověděl (${s.n}×)" else "odezva ${s.okCount}/${s.n}: min ${s.minMs} · medián ${s.medianMs} · max ${s.maxMs} ms")
+        }
+    }
+
+    private fun stamp() = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.ROOT).format(java.util.Date())
+
+    /** Uloží bajty do složky přenosu na Pixelu (přes .part); vrací jméno. */
+    private fun saveToFolder(name: String, bytes: ByteArray): String {
+        val l = localFiles() ?: throw java.io.IOException("není vybraná složka na Pixelu")
+        val p = l.partPath(name)
+        l.delete(p)
+        l.appendFrom(p, java.io.ByteArrayInputStream(bytes))
+        l.finish(p, l.targetPath(name))
+        return name
+    }
+
+    /** Logcat těla přes ADB (jen čtení) do složky na Pixelu. */
+    suspend fun saveBodyLogcat() = withContext(Dispatchers.IO) {
+        val h = _body.value.host ?: return@withContext say("Tělo není připojené")
+        runCatching { saveToFolder("body_logcat_${stamp()}.txt", AdbOps.logcat(h).toByteArray()) }
+            .onSuccess { say("Logcat těla uložen: $it") }.onFailure { say("Logcat selhal: ${it.message}") }
+    }
+
+    /**
+     * Balík diagnostiky (ZIP) do složky na Pixelu: verze a nastavení appky (bez klíče z QR), historie, stav těla,
+     * odezva, souhrn záznamů, logcat těla a RINCEAGT.LOG, pokud jsou dostupné. Nic se do těla nezapisuje.
+     */
+    suspend fun saveDiagBundle() = withContext(Dispatchers.IO) {
+        val app = getApplication<Application>()
+        val out = java.io.ByteArrayOutputStream()
+        val notes = mutableListOf<String>()
+        java.util.zip.ZipOutputStream(out).use { z ->
+            fun put(name: String, text: String) { z.putNextEntry(java.util.zip.ZipEntry(name)); z.write(text.toByteArray()); z.closeEntry() }
+            val pi = runCatching { app.packageManager.getPackageInfo(app.packageName, 0) }.getOrNull()
+            val b = _body.value
+            put("app.txt", buildString {
+                appendLine("aplikace ${app.packageName} ${pi?.versionName ?: "?"} (${pi?.longVersionCode ?: "?"})")
+                appendLine("Android ${android.os.Build.VERSION.RELEASE} (SDK ${android.os.Build.VERSION.SDK_INT}), ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
+                appendLine("čas ${java.util.Date()}")
+                appendLine("spojení ${b.link} host=${b.host} agentInstalled=${b.agentInstalled} permissionMissing=${b.permissionMissing}")
+                appendLine("profil: lastIp=${prefs.lastIp} mac=${prefs.bodyMac} klíč z QR=${if (prefs.agentKey != null) "ano" else "ne"} složka=${if (prefs.treeUri != null) "vybraná" else "ne"}")
+                appendLine("nastavení: souběžně=${prefs.parallel} jpg=${prefs.syncJpg} vzor=${prefs.namePattern} paleta=${if (prefs.dayHiCon) "DAY:HI-CON" else "NOC"} poslední rychlost=${prefs.lastMbps} MB/s")
+                appendLine("poslední přenos: ${prefs.lastTransferSummary ?: "—"}")
+            })
+            put("history.tsv", a.history.dump())
+            put("status.txt", b.status?.raw?.entries?.joinToString("\n") { "${it.key}=${it.value}" } ?: "Agent neodpověděl")
+            put("records.txt", store.all().groupingBy { it.state }.eachCount().entries.joinToString("\n") { "${it.key}: ${it.value}" })
+            val probe = probeLink(5)
+            put("link.txt", "ping ${probe.okCount}/${probe.n}: min ${probe.minMs} ms, medián ${probe.medianMs} ms, max ${probe.maxMs} ms")
+            b.host?.let { h ->
+                runCatching { AdbOps.logcat(h) }.onSuccess { put("body_logcat.txt", it) }.onFailure { notes += "logcat: ${it.message}" }
+            }
+            client()?.let { c ->
+                runCatching { c.openFile("RINCEAGT.LOG").use { fs -> fs.input.readNBytes(2 * 1024 * 1024) } }
+                    .onSuccess { z.putNextEntry(java.util.zip.ZipEntry("RINCEAGT.LOG")); z.write(it); z.closeEntry() }
+                    .onFailure { notes += "RINCEAGT.LOG: ${it.message}" }
+            }
+            if (notes.isNotEmpty()) put("chybi.txt", notes.joinToString("\n"))
+        }
+        runCatching { saveToFolder("STRAYLIGHT_diag_${stamp()}.zip", out.toByteArray()) }
+            .onSuccess { say("Balík diagnostiky uložen: $it" + if (notes.isNotEmpty()) " (bez ${notes.size} částí)" else "") }
+            .onFailure { say("Balík diagnostiky selhal: ${it.message}") }
+    }
 }

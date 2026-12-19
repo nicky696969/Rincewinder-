@@ -56,6 +56,7 @@ class JsonFileStore(private val file: File) : FileStore {
             put("lastSeenOnCard", r.lastSeenOnCard); put("firstSeen", r.firstSeen); put("cardDir", r.cardDir)
             put("partPath", r.partPath); put("rating", r.rating); put("label", r.label)
             put("keywords", JSONArray(r.keywords)); put("orientation", r.orientation)
+            put("lensCode", r.lensCode); r.fNumber?.let { put("fNumber", it) }
         })
         val tmp = File(file.path + ".tmp")
         tmp.writeText(arr.toString())
@@ -84,6 +85,8 @@ class JsonFileStore(private val file: File) : FileStore {
                 label = o.optString("label", "").ifEmpty { null },
                 keywords = o.optJSONArray("keywords")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
                 orientation = o.optInt("orientation", 0),
+                lensCode = o.optString("lensCode", "").ifEmpty { null },
+                fNumber = o.optDouble("fNumber", Double.NaN).takeIf { !it.isNaN() && it > 0 },
             )
         }
         _records.value = map.values.toList()

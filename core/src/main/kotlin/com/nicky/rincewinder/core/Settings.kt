@@ -10,7 +10,7 @@ object SettingsRules {
     /** Víc než 2 souběžná stahování nebyla na těle měřena (karta FuFsys vrací EBUSY při mnoha otevřených souborech). */
     const val MAX_PARALLEL = 2
     const val MIN_COLUMNS = 2
-    const val MAX_COLUMNS = 3
+    const val MAX_COLUMNS = 4
 
     fun parallel(v: Int) = v.coerceIn(1, MAX_PARALLEL)
     fun columns(v: Int) = v.coerceIn(MIN_COLUMNS, MAX_COLUMNS)

@@ -40,9 +40,13 @@ data class FileRecord(
     val keywords: List<String> = emptyList(),
     /** Ruční přepsání otočení (hodnota EXIF Orientation: 1, 3, 6, 8); 0 = podle ARW. */
     val orientation: Int = 0,
+    /** OPTIC: kód skla z registru (např. `TAK50`); null = neurčeno. */
+    val lensCode: String? = null,
+    /** OPTIC: clona, při které snímek vznikl; null = neurčeno. */
+    val fNumber: Double? = null,
 ) {
     /** Má záznam něco, co patří do sidecaru? */
-    val hasMeta: Boolean get() = rating != 0 || label != null || keywords.isNotEmpty() || orientation != 0
+    val hasMeta: Boolean get() = rating != 0 || label != null || keywords.isNotEmpty() || orientation != 0 || lensCode != null || fNumber != null
 
     /** Cesta souboru pro Agenta. */
     val cardPath: String get() = "$cardDir/${key.name}"

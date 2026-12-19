@@ -12,12 +12,14 @@ class App : Application() {
     lateinit var prefs: Prefs
     lateinit var store: JsonFileStore
     lateinit var finder: BodyFinder
+    lateinit var history: com.nicky.rincewinder.data.HistoryStore
 
     override fun onCreate() {
         super.onCreate()
         prefs = Prefs(this)
         store = JsonFileStore(File(filesDir, "files.json"))
         finder = BodyFinder(this, prefs)
+        history = com.nicky.rincewinder.data.HistoryStore(File(filesDir, "history.tsv"))
         Notif.ensureChannels(this)
         com.nicky.rincewinder.body.ApkStage.cleanup(this)
     }
