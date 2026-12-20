@@ -1,5 +1,10 @@
 # Changelog
 
+## Nevydáno
+
+- Sestavení: AGP 9.0.0 → 9.1.1 a Gradle 9.1.0 → 9.3.1. AGP 9.0 oficiálně podporuje nejvýš API 36.1 a s compileSdk 37 varoval;
+  API 37 podporuje až 9.1. Kód aplikace beze změny, versionCode zůstává 4 (nové APK není třeba instalovat).
+
 ## 1.1.0 STRAYLIGHT — 19. 12. 2026 (větev `straylight`)
 
 Nové ID `com.nicky.straylight` (instaluje se vedle Rincewinderu 1.0), sestavení v GitHub Actions, podpis mimo GitHub
