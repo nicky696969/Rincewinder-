@@ -1,5 +1,10 @@
 # Changelog
 
+## Nevydáno
+
+- Nástroje: `tools/sign_pmca.py` (podpis v1 pro Android 4.1 bez atributů v .RSA; selftest), varování v `sign_v1_append.py`, oprava návodu k podpisu
+  v `CLAUDE.md` (jarsigner z JDK 9+ tělo odmítá jako „nepodepsané“). Kód aplikace beze změny.
+
 ## 1.1.0 STRAYLIGHT — 19. 12. 2026 (větev `straylight`)
 
 Nové ID `com.nicky.straylight` (instaluje se vedle Rincewinderu 1.0), sestavení v GitHub Actions, podpis mimo GitHub

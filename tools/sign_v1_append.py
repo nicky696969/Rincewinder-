@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Doplní podpis v1 (JAR, SHA-1 pro Android 4.1) do zarovnaného APK bez posunu existujících položek.
+"""POZOR: pro tělo (Android 4.1) NEPOUŽÍVAT s jarsignerem z JDK 9+. Jeho blok .RSA má podepsané atributy a OID
+sha1WithRSAEncryption, Android 4.1 pak hlásí INSTALL_PARSE_FAILED_NO_CERTIFICATES (v STRAYLIGHT „APK není podepsané“).
+Použij tools/sign_pmca.py (nebo apksigner na Aceru). Chování tohoto skriptu je beze změny.
+
+Doplní podpis v1 (JAR, SHA-1 pro Android 4.1) do zarovnaného APK bez posunu existujících položek.
 v1append.py SIGNED_COPY.apk ALIGNED_IN.apk OUT.apk  — META-INF/* z kopie podepsané jarsignerem se připojí na konec."""
 import shutil, sys, zipfile
 signed, aligned, out = sys.argv[1:4]
