@@ -2,6 +2,17 @@
 
 ## Nevydáno
 
+- **Agent 0.3: ochrana proti zahlcení** (20. 12. 2026, větev `fix/agent-brana`). Dřív bral každý požadavek do nového vlákna
+  bez stropu (`newCachedThreadPool`). Teď: pevně 16 vláken; pruhy podle zdroje — hromadné čtení (celý soubor, MD5) 2 souběžně,
+  z toho MD5 nejvýš 1, interaktivní (náhledy, Range do 1 MB) 1, `/probe` 1; každý pruh má krátkou frontu (2 / 2 / 4 / 0)
+  s termínem 20 s (pod readTimeoutem Pixelu), co se nevejde, dostane hned `503` + `Retry-After: 1` + `X-Busy: <pruh>`.
+  Plný pool odpoví 503 přímo z accept vlákna. Shodné MD5 téhož souboru se počítají jednou (ostatní se připojí, `X-Cache: join`).
+  Jeden 64kB buffer na vlákno, smyčky přenosu a MD5 reagují na zastavení, vlákna pod normální prioritou. `/status` hlásí
+  `busyBulk`, `waitBulk`, `busyInteractive`, `waitInteractive`, `busyMd5`, `rejected`, `md5Joined`.
+  Test `agent/tests/LoadTest.java` (26 kontrol, bez závislostí; i v `tools/test_agent.ps1`).
+- **Pixel respektuje 503**: `AgentBusyException` (podtřída `AgentHttpException`, Retry-After + náhodný rozptyl 0–0,5 s),
+  `retryWhileBusy` v náhledech, velkém náhledu, orientaci, stahování i MD5. Čekání na volný pruh se nepočítá jako pokus ani výpadek;
+  povolení semaforu se během čekání uvolní. Starý Agent 0.2 503 neposílá, chování s ním se nemění. Test `BusyRetryTest`.
 - Sestavení: AGP 9.0.0 → 9.1.1 a Gradle 9.1.0 → 9.3.1. AGP 9.0 oficiálně podporuje nejvýš API 36.1 a s compileSdk 37 varoval;
   API 37 podporuje až 9.1. Kód aplikace beze změny, versionCode zůstává 4 (nové APK není třeba instalovat).
 

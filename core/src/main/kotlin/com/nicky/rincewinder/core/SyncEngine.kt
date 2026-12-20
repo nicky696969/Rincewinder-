@@ -126,7 +126,9 @@ class SyncEngine(
                 } ?: return@withContext false
                 onEvent(SyncEvent.Started(rec.key, done))
                 if (!haveFull && done < rec.key.size) {
-                    client.openFile(path, done).use { fs ->
+                    val from = done
+                    // 503 = plný pruh v Agentovi: počkat a zkusit znovu, není to výpadek ani chyba souboru
+                    retryWhileBusy { client.openFile(path, from) }.use { fs ->
                         if (fs.total >= 0 && fs.total != rec.key.size) {
                             fail(rec, "soubor na kartě má jinou velikost (${fs.total})"); return@withContext false
                         }
@@ -153,7 +155,7 @@ class SyncEngine(
                 // 2) ověřit
                 if (!verifyMd5) return@withContext true
                 val md5Local = local.md5(target)
-                val md5Agent = client.md5(path)
+                val md5Agent = retryWhileBusy { client.md5(path) }
                 if (md5Local == md5Agent) {
                     store.update(rec.key) { it.copy(state = FileState.OVERENO, md5Local = md5Local, md5Agent = md5Agent) }
                     onEvent(SyncEvent.Verified(rec.key))

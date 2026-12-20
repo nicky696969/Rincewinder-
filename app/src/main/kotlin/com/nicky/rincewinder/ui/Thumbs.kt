@@ -8,6 +8,7 @@ import android.util.LruCache
 import com.nicky.rincewinder.core.AgentClient
 import com.nicky.rincewinder.core.ArwOrientation
 import com.nicky.rincewinder.core.FileKey
+import com.nicky.rincewinder.core.retryWhileBusy
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -41,7 +42,8 @@ class Thumbs(ctx: Context) {
     private suspend fun fetch(cardPath: String, client: () -> AgentClient?): ByteArray? {
         for (attempt in 0 until ATTEMPTS) {
             val c = client() ?: return null
-            val b = gate.withPermit { runCatching { c.thumb(cardPath, 400) }.getOrNull() }
+            // 503 (Agent 0.3: plný pruh) se nepočítá jako pokus; povolení semaforu se během čekání uvolní
+            val b = runCatching { retryWhileBusy { gate.withPermit { c.thumb(cardPath, 400) } } }.getOrNull()
             if (b != null && b.isNotEmpty()) return b
             delay(BACKOFF_MS[attempt])
         }
@@ -70,7 +72,7 @@ class Thumbs(ctx: Context) {
 
     /** Celý vložený JPEG pro velký náhled (největší z ARW), otočený podle orientace. */
     suspend fun full(key: FileKey, cardPath: String, client: AgentClient, orientation: Int = 0): Bitmap? = withContext(Dispatchers.IO) {
-        val b = gate.withPermit { runCatching { client.thumb(cardPath, 1600) }.getOrNull() } ?: return@withContext null
+        val b = runCatching { retryWhileBusy { gate.withPermit { client.thumb(cardPath, 1600) } } }.getOrNull() ?: return@withContext null
         val bmp = BitmapFactory.decodeByteArray(b, 0, b.size) ?: return@withContext null
         rotate(bmp, if (orientation != 0) ArwOrientation.degrees(orientation) else degrees(key, cardPath) { client })
     }
@@ -88,7 +90,7 @@ class Thumbs(ctx: Context) {
         val f = File(dir, "$id.o")
         if (f.isFile) f.readText().trim().toIntOrNull()?.let { orient[id] = it; return it }
         val c = client() ?: return 0
-        val head = gate.withPermit { runCatching { c.readRange(cardPath, 0, ArwOrientation.HEADER_BYTES) }.getOrNull() } ?: return 0
+        val head = runCatching { retryWhileBusy { gate.withPermit { c.readRange(cardPath, 0, ArwOrientation.HEADER_BYTES) } } }.getOrNull() ?: return 0
         val deg = ArwOrientation.degrees(ArwOrientation.parse(head))
         runCatching { f.writeText(deg.toString()) }
         orient[id] = deg
