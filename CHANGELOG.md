@@ -2,6 +2,8 @@
 
 ## Nevydáno
 
+- Sestavení: AGP 9.0.0 → 9.1.1 a Gradle 9.1.0 → 9.3.1. AGP 9.0 oficiálně podporuje nejvýš API 36.1 a s compileSdk 37 varoval;
+  API 37 podporuje až 9.1. Kód aplikace beze změny, versionCode zůstává 4 (nové APK není třeba instalovat).
 - Nástroje: `tools/sign_pmca.py` (podpis v1 pro Android 4.1 bez atributů v .RSA; selftest), varování v `sign_v1_append.py`, oprava návodu k podpisu
   v `CLAUDE.md` (jarsigner z JDK 9+ tělo odmítá jako „nepodepsané“). Kód aplikace beze změny.
 
