@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """Podpis APK pro tělo Sony A7 II (Android 4.1.2 = API 16) bez Android SDK: podpis v1 (JAR) tak, jak ho dělá apksigner.
 
-Proč (20. 12. 2026, Doloženo hláškou z těla): JDK 9+ `jarsigner` dává do bloku .RSA podepsané atributy
-(contentType, signingTime, messageDigest, CMSAlgorithmProtection) a algoritmus podpisu sha1WithRSAEncryption.
-Tělo takový podpis nepřečte a `pm install` skončí INSTALL_PARSE_FAILED_NO_CERTIFICATES (STRAYLIGHT: „APK není
-podepsané“). apksigner proto pro staré Androidy píše blok bez atributů s OID rsaEncryption (Odvozeno ze zdroje apksig).
-Tenhle nástroj dělá totéž: MANIFEST.MF a .SF se SHA-1, PKCS#7 bez podepsaných atributů, SHA-1 + rsaEncryption.
+Proč (20. 12. 2026): JDK 9+ `jarsigner` dává do bloku .RSA podepsané atributy (contentType, signingTime, messageDigest,
+CMSAlgorithmProtection). Android 4.1 (Harmony JarUtils) je při ověření hashuje s implicitním tagem [0] (0xA0) místo
+SET OF (0x31), podpis nesedí, padne SecurityException a PackageParser vrátí INSTALL_PARSE_FAILED_NO_CERTIFICATES
+(STRAYLIGHT: „APK není podepsané“). Doloženo hláškou z těla a ze zdroje libcore jellybean (JarUtils.java:143-171,
+pokus s dekodérem Harmony). OID algoritmu (sha1WithRSAEncryption i rsaEncryption) Android 4.1 přijme oba.
+Tenhle nástroj dělá to, co apksigner: MANIFEST.MF a .SF se SHA-1, PKCS#7 bez podepsaných atributů, SHA-1 + rsaEncryption.
 
 Na Aceru se dál podepisuje `tools/build.ps1` (apksigner, --min-sdk-version 16). Tohle je pro cloud, kde SDK není.
 
     sign_pmca.py sign --ks KLIC.keystore --pass-file KLIC.pass [--name CERT] VSTUP_nepodepsany.apk VYSTUP.apk
-    sign_pmca.py check APK          # přečte to Android 4.1? sedí digesty a podpis? otisk certifikátu
+    sign_pmca.py check [--expect-cert SHA256] APK   # přečte to Android 4.1? digesty, podpis, otisk (proti docs/SIGNING.md)
     sign_pmca.py --selftest         # dočasný klíč a APK: podpis projde, blok ve stylu jarsigneru se odmítne
 
 Úložiště klíče: PKCS#12 (keytool -storetype PKCS12, výchozí od JDK 9). Vstup má být zarovnaný (zipalign) a bez META-INF
@@ -34,6 +35,7 @@ from cryptography.hazmat.primitives.asymmetric import padding
 from cryptography.hazmat.primitives.serialization import pkcs12
 
 OID_RSA_ENCRYPTION = "1.2.840.113549.1.1.1"
+OID_SHA1_RSA = "1.2.840.113549.1.1.5"
 OID_SHA1 = "1.3.14.3.2.26"
 SIG_FILE = re.compile(r"^META-INF/([^/]+\.(SF|RSA|DSA|EC)|SIG-[^/]*|MANIFEST\.MF)$", re.I)
 CREATED_BY = "1.0 (Android)"
@@ -148,9 +150,9 @@ def parse_sections(text):
     return main, entries, exact
 
 
-def check(path, quiet=False):
+def check(path, quiet=False, expect_cert=None):
     """Vrátí seznam problémů (prázdný = tělo s Androidem 4.1 podpis přečte). Vypíše otisk certifikátu."""
-    problems = []
+    problems, notes = [], []
     with zipfile.ZipFile(path) as zf:
         names = zf.namelist()
         sfs = [n for n in names if re.match(r"^META-INF/[^/]+\.SF$", n, re.I)]
@@ -170,18 +172,31 @@ def check(path, quiet=False):
             problems.append("podepisujících je %d, čekám 1" % len(sis))
         si = sis[0]
         if si["signed_attrs"].native is not None and len(si["signed_attrs"]) > 0:
-            problems.append("blok má podepsané atributy (%s): styl JDK jarsigneru, Android 4.1 hlásí NO_CERTIFICATES"
+            problems.append("blok má podepsané atributy (%s): Android 4.1 je hashuje s tagem 0xA0 místo 0x31, podpis "
+                            "nesedí → NO_CERTIFICATES (styl JDK jarsigneru)"
                             % ", ".join(str(a["type"].native) for a in si["signed_attrs"]))
         if si["digest_algorithm"]["algorithm"].dotted != OID_SHA1:
             problems.append("digest %s místo SHA-1 (Android 4.1 umí jen SHA-1)" % si["digest_algorithm"]["algorithm"].native)
-        if si["signature_algorithm"]["algorithm"].dotted != OID_RSA_ENCRYPTION:
-            problems.append("algoritmus podpisu %s místo rsaEncryption" % si["signature_algorithm"]["algorithm"].native)
+        if si["signature_algorithm"]["algorithm"].dotted not in (OID_RSA_ENCRYPTION, OID_SHA1_RSA):
+            problems.append("algoritmus podpisu %s: Android 4.1 zná pro SHA-1 jen rsaEncryption a sha1WithRSAEncryption"
+                            % si["signature_algorithm"]["algorithm"].native)
+        elif si["signature_algorithm"]["algorithm"].dotted != OID_RSA_ENCRYPTION:
+            notes.append("algoritmus sha1WithRSAEncryption: Android 4.1 ho přijme, apksigner píše rsaEncryption")
         if sd["encap_content_info"]["content"].native is not None:
             problems.append("blok nese obsah (čekám odpojený podpis)")
         certs = [c.chosen for c in sd["certificates"]]
         if not certs:
             return problems + ["blok nemá certifikát"]
-        cert_der = certs[0].dump()
+        sid = si["sid"]
+        ias = sid.chosen if sid.name == "issuer_and_serial_number" else None
+        mine = [c for c in certs if ias is not None
+                and c.issuer == ias["issuer"] and c.serial_number == ias["serial_number"].native]
+        if not mine:
+            return problems + ["podepisující (issuer + serial) není mezi certifikáty bloku: Android 4.1 vrátí null"]
+        cert_der = mine[0].dump()
+        crit = [e["extn_id"].native for e in (mine[0]["tbs_certificate"]["extensions"] or []) if e["critical"].native]
+        if crit:
+            problems.append("certifikát má kritická rozšíření (%s): Android 4.1 je odmítne" % ", ".join(crit))
         from cryptography import x509
         pub = x509.load_der_x509_certificate(cert_der).public_key()
         try:
@@ -202,8 +217,13 @@ def check(path, quiet=False):
         wrong = [n for n in files if n in mf_entries and mf_entries[n].get("SHA1-Digest") != b64sha1(zf.read(n))]
         if wrong:
             problems.append("digest nesedí s obsahem: %s" % ", ".join(wrong[:5]))
+    fp = hashlib.sha256(cert_der).hexdigest()
+    if expect_cert and fp != expect_cert.replace(":", "").lower():
+        problems.append("otisk certifikátu %s nesedí s očekávaným %s (jiný klíč = v těle odinstalace)" % (fp, expect_cert))
     if not quiet:
-        print("certifikát SHA-256:", hashlib.sha256(cert_der).hexdigest())
+        print("certifikát SHA-256:", fp)
+        for n in notes:
+            print("pozn.:", n)
         print("OK: Android 4.1 podpis přečte" if not problems else "CHYBA:\n  " + "\n  ".join(problems))
     return problems
 
@@ -239,6 +259,9 @@ def selftest():
     out = os.path.join(d, "out.apk")
     sign(src, out, key, cder, "AEWB")
     ok("podpis projde kontrolou", check(out, quiet=True) == [])
+    fp = hashlib.sha256(cder).hexdigest()
+    ok("očekávaný otisk sedí", check(out, quiet=True, expect_cert=fp) == [])
+    ok("cizí otisk odhalen", any("nesedí s očekávaným" in p for p in check(out, quiet=True, expect_cert="00" * 32)))
     with zipfile.ZipFile(out) as z:
         mf = z.read("META-INF/MANIFEST.MF")
         ok("dlouhé jméno zalomené na 72 bajtů", max(len(l) for l in mf.split(b"\r\n")) <= 72)
@@ -283,16 +306,18 @@ def main():
     s.add_argument("--ks", required=True)
     s.add_argument("--pass-file", required=True)
     s.add_argument("--name", default="CERT")
+    s.add_argument("--expect-cert", help="SHA-256 certifikátu podle docs/SIGNING.md")
     s.add_argument("src")
     s.add_argument("dst")
     c = sub.add_parser("check")
+    c.add_argument("--expect-cert", help="SHA-256 certifikátu podle docs/SIGNING.md")
     c.add_argument("apk")
     a = ap.parse_args()
     if a.cmd == "sign":
         key, cder = load_key(a.ks, a.pass_file)
         sign(a.src, a.dst, key, cder, a.name)
-        sys.exit(1 if check(a.dst) else 0)
-    sys.exit(1 if check(a.apk) else 0)
+        sys.exit(1 if check(a.dst, expect_cert=a.expect_cert) else 0)
+    sys.exit(1 if check(a.apk, expect_cert=a.expect_cert) else 0)
 
 
 if __name__ == "__main__":
