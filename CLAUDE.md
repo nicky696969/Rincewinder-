@@ -113,7 +113,7 @@ Nickyho požadavek: maximální uživatelské možnosti a pohodlí.
 
 | Položka | Volba |
 |---|---|
-| Jazyk / UI (Pixel) | Kotlin + Jetpack Compose, compileSdk/targetSdk 37, AGP ≥ 8.9 |
+| Jazyk / UI (Pixel) | Kotlin + Jetpack Compose, compileSdk/targetSdk 37, AGP ≥ 9.1 (9.0 oficiálně jen do API 36.1; od 20. 12. 2026 AGP 9.1.1 + Gradle 9.3.1, build bez varování) |
 | ADB | **fork dadb** jako modul repa, patch: `features` chybí → prázdná množina; `shell()` fallback na legacy `shell:` + exit code přes `; echo __RC=$?`; `uninstall` → `pm uninstall`; `keyPair = null`. Slouží jen pro install/`pm`/`am`/`logcat`/`dumpsys`/push, **ne pro RAW** |
 | Data z karty přes Wi‑Fi | **Rincewinder Agent** — PMCA aplikace na těle (Java, SDK 16, toolchain TrapFocusu), běží pod app uid → kartu vidí; TCP/HTTP server: list, stat, range GET (stream), md5, vložený JPEG, mazání s potvrzovacím tokenem; navíc čas (`TimeUtil`), power‑save čas, info o objektivu, baterie, místo. Spouští uživatel z Application menu (model Sony Send to Smartphone); `am start` z Pixelu jen po kontrole `ps` |
 | Role cest | Wi‑Fi: správa, diagnostika, instalace APK, výběrový přenos (desítky souborů, náhled → výběr). OTG/MTP: hromadný sync celé karty |
