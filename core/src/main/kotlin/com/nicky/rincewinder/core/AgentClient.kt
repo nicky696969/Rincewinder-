@@ -91,7 +91,35 @@ internal fun java.io.InputStream.readUpTo(length: Int): ByteArray {
 }
 
 /** Stavový kód mimo 2xx, který není síťová chyba (403, 404, 409…). */
-class AgentHttpException(val code: Int, message: String) : IOException("HTTP $code: $message")
+open class AgentHttpException(val code: Int, message: String) : IOException("HTTP $code: $message")
+
+/**
+ * 503 od Agenta 0.3+: zdroj na těle je plný (pruh karty, fronta, vlákna). Není to chyba souboru ani výpadek:
+ * počkat [retryAfterMs] a zkusit znovu ([retryWhileBusy]). [what] = pruh z hlavičky X-Busy.
+ */
+class AgentBusyException(val retryAfterMs: Long, val what: String) : AgentHttpException(503, "Agent zaneprázdněn ($what)")
+
+/** 503 → [AgentBusyException] podle Retry-After (s) a X-Busy; přidá náhodný rozptyl, aby se klienti nesešli znovu naráz. */
+internal fun busyFrom(c: HttpURLConnection): AgentBusyException {
+    val s = c.getHeaderField("Retry-After")?.trim()?.toLongOrNull()?.coerceIn(0L, 30L) ?: 1L
+    return AgentBusyException(s * 1000L + (Math.random() * 500).toLong(), c.getHeaderField("X-Busy") ?: "?")
+}
+
+/**
+ * Opakuje [block], dokud Agent hlásí 503, nejvýš [maxWaits]× s pauzou podle Retry-After. Jiné chyby propustí hned.
+ * Volající má mít omezení souběhu (semafor) uvnitř [block], aby se během čekání uvolnilo.
+ */
+suspend fun <T> retryWhileBusy(maxWaits: Int = 20, block: suspend () -> T): T {
+    var waits = 0
+    while (true) {
+        try {
+            return block()
+        } catch (e: AgentBusyException) {
+            if (++waits > maxWaits) throw e
+            kotlinx.coroutines.delay(e.retryAfterMs)
+        }
+    }
+}
 
 /** HTTP klient nad `java.net.HttpURLConnection` (funguje na JVM i na Androidu, bez závislostí). */
 class HttpAgentClient(
@@ -121,6 +149,7 @@ class HttpAgentClient(
         try {
             if (post) c.outputStream.close()
             val code = c.responseCode
+            if (code == 503) throw busyFrom(c)
             val body = (if (code in 200..299) c.inputStream else c.errorStream)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
             if (code !in 200..299 && code !in allow) throw AgentHttpException(code, body.trim().ifEmpty { path })
             return code to body
@@ -175,6 +204,7 @@ class HttpAgentClient(
     override fun openFile(path: String, from: Long): FileStream {
         val c = open("/file", q(path), range = from)
         val code = c.responseCode
+        if (code == 503) { val e = busyFrom(c); c.disconnect(); throw e }
         if (code == 416) { c.disconnect(); throw IOException("Range mimo soubor ($from) pro $path") }
         if (code !in 200..299) { c.disconnect(); throw IOException("HTTP $code pro $path") }
         val len = c.getHeaderField("Content-Length")?.toLongOrNull() ?: -1L
@@ -194,6 +224,7 @@ class HttpAgentClient(
         c.setRequestProperty("Range", "bytes=$from-${from + length - 1}")
         try {
             val code = c.responseCode
+            if (code == 503) throw busyFrom(c)
             if (code !in 200..299) throw AgentHttpException(code, "Range pro $path")
             // 200 = Agent Range ignoroval; čte se jen začátek a spojení se zavře
             return c.inputStream.use { it.readUpTo(length) }
@@ -205,6 +236,7 @@ class HttpAgentClient(
     override fun thumb(path: String, minLongSide: Int): ByteArray {
         val c = open("/thumb", q(path) + "&min=$minLongSide")
         try {
+            if (c.responseCode == 503) throw busyFrom(c)
             if (c.responseCode !in 200..299) throw IOException("HTTP ${c.responseCode} pro thumb $path")
             return c.inputStream.use { it.readBytes() }
         } finally {

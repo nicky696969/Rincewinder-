@@ -6,6 +6,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
 import java.io.OutputStream;
 import java.io.RandomAccessFile;
 import java.net.InetSocketAddress;
@@ -18,15 +19,33 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.SynchronousQueue;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Minimální HTTP/1.1 server (jen GET, Range, Connection: close) pro sondu F0b.
  * Čistá Java bez Androidu: na těle běží pod uid aplikace, takže vidí kartu.
  * Endpointy: /ping /status /ls /file /md5 /thumbs /thumb; s klíčem k: /rm-token /rm (POST) /settime (POST) /autopoweroff (POST) /probe /wakelock /stop.
  * Maže jen soubor v DCIM s platným tokenem a nezměněnou velikostí+mtime; jinak jen čte. Cesty jsou omezené na kořen karty.
+ *
+ * Ochrana proti zahlcení (0.3): pevný počet vláken a pruhy podle zdroje. Co čte kartu, projde jen
+ * pruhem s omezeným souběhem a krátkou frontou; co se nevejde, dostane hned 503 + Retry-After.
+ * Karta FuFsys vrací EBUSY při mnoha souběžně otevřených souborech (Doloženo 8. 11. 2026, ~15 dotazů).
+ * Hromadné čtení 2 (stažení souboru + MD5 jiného souboru se překrývají, ověření pak přidá jen ~35 % času,
+ * F0B_STAV), interaktivní 1 (náhledy a malé Range nečekají za staženími ARW) → nejvýš 3 otevřené soubory.
+ * Ping, status a ls pruh nemají, takže odpoví i při plné zátěži.
  */
 public final class AgentHttpServer {
 
@@ -57,6 +76,104 @@ public final class AgentHttpServer {
         Token(String p, long s, long m, long e) { path = p; size = s; mtime = m; expiresAtMs = e; }
     }
 
+    /**
+     * Pruh = zdroj s omezeným souběhem: nejvýš [permits] běží, nejvýš [maxWaiting] čeká ve frontě (spravedlivě,
+     * v pořadí příchodu) do termínu, ostatní se odmítnou hned. Uvolněné místo dostane další čekající okamžitě.
+     */
+    static final class Lane {
+        final String name;
+        final int permits;
+        final int maxWaiting;
+        private final Semaphore sem;
+        private final AtomicInteger waiting = new AtomicInteger();
+        private final AtomicInteger active = new AtomicInteger();
+        private final AtomicInteger peak = new AtomicInteger();
+        private final AtomicLong served = new AtomicLong();
+        private final AtomicLong rejected = new AtomicLong();
+
+        Lane(String name, int permits, int maxWaiting) {
+            this.name = name;
+            this.permits = permits;
+            this.maxWaiting = maxWaiting;
+            this.sem = new Semaphore(permits, true);
+        }
+
+        /** @return true = vstoupil (pak vždy [leave]), false = plno nebo vypršel termín [deadlineNs] (System.nanoTime). */
+        boolean enter(long deadlineNs) throws InterruptedException {
+            if (!sem.tryAcquire(0, TimeUnit.NANOSECONDS)) {   // tryAcquire s časem respektuje frontu (férově)
+                if (waiting.incrementAndGet() > maxWaiting) {
+                    waiting.decrementAndGet();
+                    rejected.incrementAndGet();
+                    return false;
+                }
+                try {
+                    long left = deadlineNs - System.nanoTime();
+                    if (left <= 0 || !sem.tryAcquire(left, TimeUnit.NANOSECONDS)) {
+                        rejected.incrementAndGet();
+                        return false;
+                    }
+                } finally {
+                    waiting.decrementAndGet();
+                }
+            }
+            int a = active.incrementAndGet();
+            for (;;) {
+                int p = peak.get();
+                if (a <= p || peak.compareAndSet(p, a)) break;
+            }
+            served.incrementAndGet();
+            return true;
+        }
+
+        void leave() {
+            active.decrementAndGet();
+            sem.release();
+        }
+
+        int active() { return active.get(); }
+        int waiting() { return waiting.get(); }
+        int peak() { return peak.get(); }
+        long served() { return served.get(); }
+        long rejected() { return rejected.get(); }
+    }
+
+    /** Pracovních vláken celkem: fronty pruhů (2+2 hromadné, 2 MD5, 1+4 interaktivní, 1 sonda) + rezerva na ping/status/ls. */
+    static final int MAX_THREADS = 16;
+    /** Nejdelší čekání ve frontě pruhu. Musí být kratší než readTimeout Pixelu (30 s), jinak klient vzdá dřív, než dostane 503. */
+    static final long QUEUE_WAIT_MS = 20_000;
+    /** Range do této velikosti jde interaktivním pruhem (hlavička ARW pro orientaci, náhledy), větší hromadným. */
+    static final long SMALL_RANGE_BYTES = 1024 * 1024;
+    /** Retry-After při 503 v sekundách. */
+    static final int RETRY_AFTER_S = 1;
+    /**
+     * Termín fronty pro MD5 je kratší: čekání + výpočet se musí vejít do readTimeoutu Pixelu (30 s). Výpočet 49 MB
+     * ARW trvá ~7 s při 7,2 MB/s (F0b), při souběhu se stahováním odhadem až ~14 s → 12 s fronty (Odhad).
+     */
+    static final long MD5_QUEUE_WAIT_MS = 12_000;
+
+    /** Hlídač zápisu: přenos bez postupu déle než stallMs se zavře (kontrola každých watchdogMs). Testy je zkracují. */
+    long stallMs = 30_000;
+    long watchdogMs = 5_000;
+    private final ConcurrentHashMap<Socket, AtomicLong> writing = new ConcurrentHashMap<Socket, AtomicLong>();
+    private final AtomicLong stalled = new AtomicLong();
+    private static final ThreadLocal<Socket> CUR_SOCKET = new ThreadLocal<Socket>();
+    private Thread watchdog;
+
+    final Lane laneBulk = new Lane("bulk", 2, 2);
+    final Lane laneMd5 = new Lane("md5", 1, 2);
+    final Lane laneInteractive = new Lane("interactive", 1, 4);
+    /** /probe sahá na API kamery: jeden naráz, souběžný dotaz se odmítne. */
+    final Lane laneProbe = new Lane("probe", 1, 0);
+    private final AtomicLong rejectedPool = new AtomicLong();
+    private final AtomicLong md5Joined = new AtomicLong();
+    private final AtomicLong md5Computed = new AtomicLong();
+    /** Běžící výpočty MD5: druhý dotaz na stejný soubor počká na výsledek prvního, nepočítá znovu. */
+    private final ConcurrentHashMap<String, FutureTask<String>> md5Inflight = new ConcurrentHashMap<String, FutureTask<String>>();
+    /** Jeden 64kB buffer na vlákno místo nového pole na každý požadavek (GC na Dalviku brzdí). */
+    private static final ThreadLocal<byte[]> BUF = new ThreadLocal<byte[]>() {
+        @Override protected byte[] initialValue() { return new byte[65536]; }
+    };
+
     private static final long TOKEN_TTL_MS = 60_000;
     private static final int MD5_CACHE_MAX = 2000;
 
@@ -76,7 +193,7 @@ public final class AgentHttpServer {
     private final AtomicInteger activeClients = new AtomicInteger();
     private final long startNano = System.nanoTime(); // monotónně: hodiny těla po startu skáčou (1970 → 2026)
     private ServerSocket server;
-    private ExecutorService pool;
+    private ThreadPoolExecutor pool;
     private volatile boolean running;
     private volatile long lastRequestMs;
     private volatile String lastClient = "";
@@ -110,7 +227,21 @@ public final class AgentHttpServer {
         server = new ServerSocket();
         server.setReuseAddress(true);
         server.bind(new InetSocketAddress(port));
-        pool = Executors.newCachedThreadPool();
+        // Pevný strop vláken, bez fronty před nimi: když jsou všechna obsazená, execute() vyhodí
+        // RejectedExecutionException a accept vlákno odpoví 503 samo. Nečinná vlákna po 30 s skončí.
+        final AtomicInteger seq = new AtomicInteger();
+        pool = new ThreadPoolExecutor(MAX_THREADS, MAX_THREADS, 30, TimeUnit.SECONDS,
+                new SynchronousQueue<Runnable>(), new ThreadFactory() {
+                    public Thread newThread(Runnable r) {
+                        Thread t = new Thread(r, "agent-w" + seq.incrementAndGet());
+                        t.setDaemon(true);
+                        // Pod normální prioritou: systém a ovládání těla mají přednost. Na Dalviku priorita 4
+                        // odpovídá nice 10 = THREAD_PRIORITY_BACKGROUND (Odvozeno z tabulky Dalviku, neměřeno).
+                        t.setPriority(4);
+                        return t;
+                    }
+                });
+        pool.allowCoreThreadTimeOut(true);
         running = true;
         Thread t = new Thread(new Runnable() {
             public void run() {
@@ -119,6 +250,13 @@ public final class AgentHttpServer {
         }, "agent-accept");
         t.setDaemon(true);
         t.start();
+        watchdog = new Thread(new Runnable() {
+            public void run() {
+                watchLoop();
+            }
+        }, "agent-hlidac");
+        watchdog.setDaemon(true);
+        watchdog.start();
         log.log("HTTP server start port=" + server.getLocalPort() + " root=" + root);
     }
 
@@ -133,34 +271,91 @@ public final class AgentHttpServer {
         if (pool != null) {
             pool.shutdownNow();
         }
+        if (watchdog != null) {
+            watchdog.interrupt();
+        }
         log.log("HTTP server stop");
+    }
+
+    /**
+     * Hlídač zápisu: write() na socketu nemá timeout (setSoTimeout platí jen pro čtení). Když klient zmizí
+     * uprostřed přenosu (Pixel ztratí Wi-Fi), vlákno by viselo v zápisu, dokud spojení nevzdá jádro (minuty),
+     * a drželo by místo v pruhu. Přenos, který [stallMs] nepostoupil, hlídač zavře; write pak skončí výjimkou
+     * a pruh se uvolní. Stejnou dobu čeká na data Pixel (readTimeout 30 s).
+     */
+    private void watchLoop() {
+        while (running) {
+            try {
+                Thread.sleep(watchdogMs);
+            } catch (InterruptedException e) {
+                return;
+            }
+            long now = System.nanoTime();
+            for (Map.Entry<Socket, AtomicLong> e : writing.entrySet()) {
+                long idleMs = (now - e.getValue().get()) / 1000000L;
+                if (idleMs > stallMs && writing.remove(e.getKey(), e.getValue())) {
+                    stalled.incrementAndGet();
+                    log.log("zápis stojí " + idleMs + " ms, spojení zavřeno " + e.getKey().getRemoteSocketAddress());
+                    try {
+                        e.getKey().close();
+                    } catch (IOException ignored) {
+                    }
+                }
+            }
+        }
     }
 
     private void acceptLoop() {
         while (running) {
             try {
                 final Socket s = server.accept();
-                pool.execute(new Runnable() {
-                    public void run() {
-                        activeClients.incrementAndGet();
-                        try {
-                            handle(s);
-                        } catch (Throwable t) {
-                            log.log("handle: " + t);
-                        } finally {
-                            activeClients.decrementAndGet();
+                try {
+                    pool.execute(new Runnable() {
+                        public void run() {
+                            activeClients.incrementAndGet();
+                            CUR_SOCKET.set(s);
                             try {
-                                s.close();
-                            } catch (IOException ignored) {
+                                handle(s);
+                            } catch (Throwable t) {
+                                log.log("handle: " + t);
+                            } finally {
+                                CUR_SOCKET.remove();
+                                activeClients.decrementAndGet();
+                                try {
+                                    s.close();
+                                } catch (IOException ignored) {
+                                }
                             }
                         }
-                    }
-                });
+                    });
+                } catch (RejectedExecutionException full) {
+                    rejectedPool.incrementAndGet();
+                    refuseQuick(s);
+                }
             } catch (IOException e) {
                 if (running) {
                     log.log("accept: " + e);
                 }
             }
+        }
+    }
+
+    /**
+     * Všechna vlákna obsazená: odpověď 503 přímo z accept vlákna. Hlavičku požadavku nejdřív přečte (nejvýš 1 s),
+     * jinak by zavření spojení s nepřečtenými daty poslalo RST a klient by místo 503 viděl přerušené spojení.
+     */
+    private void refuseQuick(Socket s) {
+        try {
+            s.setSoTimeout(1000);
+            InputStream in = new BufferedInputStream(s.getInputStream(), 1024);
+            for (int i = 0; i < 66; i++) {
+                String l = readLine(in);
+                if (l == null || l.length() == 0) break;
+            }
+            busy(s.getOutputStream(), "pool");
+        } catch (IOException ignored) {
+        } finally {
+            try { s.close(); } catch (IOException ignored) { }
         }
     }
 
@@ -262,7 +457,13 @@ public final class AgentHttpServer {
         } else if (path.equals("/thumb")) {
             thumb(out, q.get("path"), q.get("min"), head);
         } else if (path.equals("/probe")) {
-            if (authorized(q, out)) text(out, 200, hooks.probe("1".equals(q.get("lens"))));
+            if (authorized(q, out) && enterOr503(laneProbe, out)) {
+                try {
+                    text(out, 200, hooks.probe("1".equals(q.get("lens"))));
+                } finally {
+                    laneProbe.leave();
+                }
+            }
         } else if (path.equals("/wakelock")) {
             if (authorized(q, out)) text(out, 200, hooks.wakelock(q.get("mode")) + "\n");
         } else if (path.equals("/stop")) {
@@ -304,8 +505,48 @@ public final class AgentHttpServer {
         j.dbl("lastMbps", Math.round(transfer.mbps() * 100) / 100.0);
         j.str("lastClient", lastClient);
         j.str("caps", hooks.caps());
+        // 0.3: stav ochrany proti zahlcení (běží / čeká ve frontě / odmítnuto od startu)
+        j.num("busyBulk", laneBulk.active());
+        j.num("waitBulk", laneBulk.waiting());
+        j.num("busyInteractive", laneInteractive.active());
+        j.num("waitInteractive", laneInteractive.waiting());
+        j.num("busyMd5", laneMd5.active());
+        j.num("rejected", rejectedTotal());
+        j.num("md5Joined", md5Joined.get());
+        j.num("stalled", stalled.get());
         hooks.fillStatus(j);
         return j.end();
+    }
+
+    long rejectedTotal() {
+        return laneBulk.rejected() + laneMd5.rejected() + laneInteractive.rejected() + laneProbe.rejected()
+                + rejectedPool.get();
+    }
+
+    long md5Computed() {
+        return md5Computed.get();
+    }
+
+    long stalled() {
+        return stalled.get();
+    }
+
+    long md5Joined() {
+        return md5Joined.get();
+    }
+
+    /** Vstup do pruhu s termínem QUEUE_WAIT_MS; false = klient už dostal 503. */
+    private boolean enterOr503(Lane lane, OutputStream out) throws IOException {
+        try {
+            if (lane.enter(System.nanoTime() + QUEUE_WAIT_MS * 1000000L)) {
+                return true;
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new InterruptedIOException("přerušeno ve frontě " + lane.name);
+        }
+        busy(out, lane.name);
+        return false;
     }
 
     private void ls(OutputStream out, String p) throws IOException {
@@ -372,11 +613,20 @@ public final class AgentHttpServer {
         long count = to - from + 1;
         String extra = "Accept-Ranges: bytes\r\n"
                 + (partial ? "Content-Range: bytes " + from + "-" + to + "/" + len + "\r\n" : "");
-        header(out, partial ? 206 : 200, "application/octet-stream", count, extra);
-        if (head) {
+        if (head) {   // HEAD kartu nečte, pruh nepotřebuje
+            header(out, partial ? 206 : 200, "application/octet-stream", count, extra);
             return;
         }
-        stream(out, f, from, count, "file");
+        Lane lane = count <= SMALL_RANGE_BYTES ? laneInteractive : laneBulk;
+        if (!enterOr503(lane, out)) {
+            return;
+        }
+        try {
+            header(out, partial ? 206 : 200, "application/octet-stream", count, extra);
+            stream(out, f, from, count, "file");
+        } finally {
+            lane.leave();
+        }
     }
 
     private void md5(OutputStream out, String p) throws IOException {
@@ -400,15 +650,87 @@ public final class AgentHttpServer {
             return;
         }
         long t0 = System.currentTimeMillis();
+        final File file = f;
+        final String key = cacheKey;
+        FutureTask<String> mine = new FutureTask<String>(new Callable<String>() {
+            public String call() throws Exception {
+                return computeMd5(file, key);
+            }
+        });
+        // Sloučení shodných: běží-li už výpočet pro stejný soubor (cesta+velikost+mtime), počkáme na jeho výsledek.
+        FutureTask<String> ft = md5Inflight.putIfAbsent(cacheKey, mine);
+        String cacheTag = "";
+        if (ft == null) {
+            ft = mine;
+            long deadline = System.nanoTime() + MD5_QUEUE_WAIT_MS * 1000000L;   // jeden termín pro oba pruhy
+            boolean inMd5 = false, inBulk = false;
+            try {
+                // pořadí vždy md5 → bulk (/file bere jen bulk), takže se pruhy nemůžou zablokovat navzájem
+                inMd5 = laneMd5.enter(deadline);
+                inBulk = inMd5 && laneBulk.enter(deadline);
+                if (inBulk) {
+                    mine.run();
+                } else {
+                    mine.cancel(false);   // kdo čeká na náš výsledek, dostane taky 503
+                }
+            } catch (InterruptedException e) {
+                mine.cancel(false);
+                Thread.currentThread().interrupt();
+                throw new InterruptedIOException("přerušeno ve frontě md5");
+            } finally {
+                if (inBulk) laneBulk.leave();
+                if (inMd5) laneMd5.leave();
+                md5Inflight.remove(cacheKey, mine);
+            }
+        } else {
+            md5Joined.incrementAndGet();
+            cacheTag = "X-Cache: join\r\n";
+        }
+        String hex;
+        try {
+            hex = ft.get(2 * QUEUE_WAIT_MS, TimeUnit.MILLISECONDS);
+        } catch (CancellationException e) {
+            busy(out, "md5");
+            return;
+        } catch (TimeoutException e) {
+            busy(out, "md5");
+            return;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new InterruptedIOException("přerušeno při čekání na md5");
+        } catch (ExecutionException e) {
+            Throwable c = e.getCause();
+            if (c instanceof java.security.NoSuchAlgorithmException) {
+                text(out, 500, "MD5 není k dispozici\n");
+                return;
+            }
+            if (c instanceof IOException) throw (IOException) c;
+            throw new IOException("md5: " + c);
+        }
+        long ms = System.currentTimeMillis() - t0;
+        byte[] body = (hex + "\n").getBytes("UTF-8");
+        header(out, 200, "text/plain; charset=utf-8", body.length,
+                "X-Elapsed-Ms: " + ms + "\r\nX-Bytes: " + f.length() + "\r\n" + cacheTag);
+        out.write(body);
+        out.flush();
+    }
+
+    /** Spočítá MD5 souboru (volá se jen uvnitř pruhů md5 + bulk) a uloží ho do cache. */
+    private String computeMd5(File f, String cacheKey) throws IOException, java.security.NoSuchAlgorithmException {
+        long t0 = System.currentTimeMillis();
+        md5Computed.incrementAndGet();
         transfer.begin("md5", f.getName(), f.length());
         String hex;
         try {
             MessageDigest md = MessageDigest.getInstance("MD5");
             FileInputStream in = new FileInputStream(f);
             try {
-                byte[] buf = new byte[65536];
+                byte[] buf = BUF.get();
                 int n;
                 while ((n = in.read(buf)) > 0) {
+                    if (Thread.currentThread().isInterrupted()) {
+                        throw new InterruptedIOException("md5 přerušeno");
+                    }
                     md.update(buf, 0, n);
                     transfer.progress(n);
                 }
@@ -416,25 +738,18 @@ public final class AgentHttpServer {
                 in.close();
             }
             byte[] d = md.digest();
-            StringBuilder sb = new StringBuilder();
+            char[] hx = "0123456789abcdef".toCharArray();
+            StringBuilder sb = new StringBuilder(32);
             for (int i = 0; i < d.length; i++) {
-                sb.append(String.format("%02x", d[i] & 0xFF));
+                sb.append(hx[(d[i] >> 4) & 0xF]).append(hx[d[i] & 0xF]);
             }
             hex = sb.toString();
-        } catch (java.security.NoSuchAlgorithmException e) {
-            text(out, 500, "MD5 není k dispozici\n");
-            return;
         } finally {
             transfer.end();
         }
-        long ms = System.currentTimeMillis() - t0;
         synchronized (md5Cache) { md5Cache.put(cacheKey, hex); }
-        log.log("md5 " + f.getName() + " " + f.length() + " B " + ms + " ms");
-        byte[] body = (hex + "\n").getBytes("UTF-8");
-        header(out, 200, "text/plain; charset=utf-8", body.length,
-                "X-Elapsed-Ms: " + ms + "\r\nX-Bytes: " + f.length() + "\r\n");
-        out.write(body);
-        out.flush();
+        log.log("md5 " + f.getName() + " " + f.length() + " B " + (System.currentTimeMillis() - t0) + " ms");
+        return hex;
     }
 
     private void thumbs(OutputStream out, String p) throws IOException {
@@ -443,12 +758,19 @@ public final class AgentHttpServer {
             text(out, f == null ? 403 : 404, "není soubor\n");
             return;
         }
-        List<ArwThumb.Item> items = ArwThumb.find(f);
-        StringBuilder sb = new StringBuilder("offset;length;WxH;ifd\n");
-        for (int i = 0; i < items.size(); i++) {
-            sb.append(items.get(i)).append('\n');
+        if (!enterOr503(laneInteractive, out)) {
+            return;
         }
-        text(out, 200, sb.toString());
+        try {
+            List<ArwThumb.Item> items = ArwThumb.find(f);
+            StringBuilder sb = new StringBuilder("offset;length;WxH;ifd\n");
+            for (int i = 0; i < items.size(); i++) {
+                sb.append(items.get(i)).append('\n');
+            }
+            text(out, 200, sb.toString());
+        } finally {
+            laneInteractive.leave();
+        }
     }
 
     private void thumb(OutputStream out, String p, String minStr, boolean head) throws IOException {
@@ -464,20 +786,27 @@ public final class AgentHttpServer {
             }
         } catch (NumberFormatException ignored) {
         }
-        long t0 = System.currentTimeMillis();
-        List<ArwThumb.Item> items = ArwThumb.find(f);
-        ArwThumb.Item it = ArwThumb.select(items, min);
-        if (it == null) {
-            text(out, 404, "v souboru není vložený JPEG\n");
+        if (!enterOr503(laneInteractive, out)) {   // i HEAD: hledání IFD čte kartu
             return;
         }
-        long findMs = System.currentTimeMillis() - t0;
-        header(out, 200, "image/jpeg", it.length, "X-Thumb-Dim: " + it.width + "x" + it.height
-                + "\r\nX-Thumb-Ifd: " + it.ifd + "\r\nX-Find-Ms: " + findMs + "\r\n");
-        if (head) {
-            return;
+        try {
+            long t0 = System.currentTimeMillis();
+            List<ArwThumb.Item> items = ArwThumb.find(f);
+            ArwThumb.Item it = ArwThumb.select(items, min);
+            if (it == null) {
+                text(out, 404, "v souboru není vložený JPEG\n");
+                return;
+            }
+            long findMs = System.currentTimeMillis() - t0;
+            header(out, 200, "image/jpeg", it.length, "X-Thumb-Dim: " + it.width + "x" + it.height
+                    + "\r\nX-Thumb-Ifd: " + it.ifd + "\r\nX-Find-Ms: " + findMs + "\r\n");
+            if (head) {
+                return;
+            }
+            stream(out, f, it.offset, it.length, "thumb");
+        } finally {
+            laneInteractive.leave();
         }
-        stream(out, f, it.offset, it.length, "thumb");
     }
 
     // ---- mazání (jen s klíčem, jen DCIM, jen soubor, jen s platným tokenem a nezměněným souborem) ----
@@ -617,21 +946,33 @@ public final class AgentHttpServer {
     private void stream(OutputStream out, File f, long from, long count, String kind) throws IOException {
         RandomAccessFile r = new RandomAccessFile(f, "r");
         transfer.begin(kind, f.getName(), count);
+        Socket sock = CUR_SOCKET.get();
+        AtomicLong lastWrite = new AtomicLong(System.nanoTime());
+        if (sock != null) {
+            writing.put(sock, lastWrite);   // hlídač zápisu (watchLoop)
+        }
         try {
             r.seek(from);
-            byte[] buf = new byte[65536];
+            byte[] buf = BUF.get();
             long left = count;
             while (left > 0) {
+                if (Thread.currentThread().isInterrupted()) {   // stop(): shutdownNow přeruší vlákna
+                    throw new InterruptedIOException("přenos přerušen");
+                }
                 int n = r.read(buf, 0, (int) Math.min(buf.length, left));
                 if (n <= 0) {
                     break;
                 }
                 out.write(buf, 0, n);
+                lastWrite.set(System.nanoTime());
                 transfer.progress(n);
                 left -= n;
             }
             out.flush();
         } finally {
+            if (sock != null) {
+                writing.remove(sock, lastWrite);
+            }
             r.close();
             transfer.end();
             if (kind.equals("file")) {
@@ -702,8 +1043,18 @@ public final class AgentHttpServer {
             case 405: return "Method Not Allowed";
             case 416: return "Range Not Satisfiable";
             case 501: return "Not Implemented";
+            case 503: return "Service Unavailable";
             default: return "Error";
         }
+    }
+
+    /** 503 se Retry-After: zdroj je plný, klient má chvíli počkat a zkusit znovu (není to chyba souboru). */
+    private static void busy(OutputStream out, String what) throws IOException {
+        byte[] b = ("zaneprázdněno: " + what + "\n").getBytes("UTF-8");
+        header(out, 503, "text/plain; charset=utf-8", b.length,
+                "Retry-After: " + RETRY_AFTER_S + "\r\nX-Busy: " + what + "\r\n");
+        out.write(b);
+        out.flush();
     }
 
     private static void header(OutputStream out, int code, String type, long len, String extra) throws IOException {

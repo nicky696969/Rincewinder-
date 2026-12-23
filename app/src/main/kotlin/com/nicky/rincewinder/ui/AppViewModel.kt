@@ -19,6 +19,7 @@ import com.nicky.rincewinder.core.FileRecord
 import com.nicky.rincewinder.core.BrowseItem
 import com.nicky.rincewinder.core.CardBrowser
 import com.nicky.rincewinder.core.FileMeta
+import com.nicky.rincewinder.core.retryWhileBusy
 import com.nicky.rincewinder.core.FirstPairing
 import com.nicky.rincewinder.core.ListQuery
 import com.nicky.rincewinder.core.LocalEntry
@@ -147,7 +148,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val l = localFiles() ?: return@withContext
         val path = rec.localPath ?: return@withContext
         runCatching {
-            val agentMd5 = c.md5(rec.cardPath); val localMd5 = l.md5(path)
+            val agentMd5 = retryWhileBusy { c.md5(rec.cardPath) }; val localMd5 = l.md5(path)
             val same = agentMd5 == localMd5
             store.update(rec.key) { it.copy(state = if (same) com.nicky.rincewinder.core.FileState.OVERENO else com.nicky.rincewinder.core.FileState.CHYBA, md5Agent = agentMd5, md5Local = localMd5, errorReason = if (same) null else "MD5 nesedí") }
         }.onFailure { say("Ověření selhalo: ${it.message}") }
@@ -423,7 +424,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val path = l.targetPath("${stamp}_$name")
             runCatching {
                 if (l.exists(path) && !l.delete(path)) throw java.io.IOException("starý soubor nejde přepsat")
-                c.openFile(name).use { fs ->
+                retryWhileBusy { c.openFile(name) }.use { fs ->
                     val got = l.appendFrom(path, fs.input)
                     // délka musí sedět s tím, co Agent ohlásil; jinak je kopie neúplná
                     if (fs.length >= 0 && got != fs.length) throw java.io.IOException("staženo $got z ${fs.length} B")
@@ -599,7 +600,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 runCatching { AdbOps.logcat(h) }.onSuccess { put("body_logcat.txt", it) }.onFailure { notes += "logcat: ${it.message}" }
             }
             client()?.let { c ->
-                runCatching { c.openFile("RINCEAGT.LOG").use { fs -> fs.input.readNBytes(2 * 1024 * 1024) } }
+                runCatching { retryWhileBusy { c.openFile("RINCEAGT.LOG") }.use { fs -> fs.input.readNBytes(2 * 1024 * 1024) } }
                     .onSuccess { z.putNextEntry(java.util.zip.ZipEntry("RINCEAGT.LOG")); z.write(it); z.closeEntry() }
                     .onFailure { notes += "RINCEAGT.LOG: ${it.message}" }
             }

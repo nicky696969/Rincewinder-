@@ -50,3 +50,7 @@ $core = @(Get-ChildItem (Join-Path $Agent "core") -Recurse -Filter *.java | ForE
 Run $Javac (@("--release", "8", "-nowarn", "-d", "$Out\core") + $core)
 Run $Javac @("-nowarn", "-cp", ("$Out\core;" + $Zxing.FullName), "-d", "$Out\test", (Join-Path $Agent "tests\CoreSelfTest.java"))
 Run $Java @("-cp", ("$Out\core;$Out\test;" + $Zxing.FullName), "CoreSelfTest", $ArwDir)
+
+Write-Host "=== 3) zahlcení: pruhy, fronta, 503, sloučení MD5, plný pool"
+Run $Javac @("--release", "8", "-nowarn", "-cp", "$Out\core", "-d", "$Out\test", (Join-Path $Agent "tests\LoadTest.java"))
+Run $Java @("-cp", "$Out\core;$Out\test", "com.nicky.rincewinder.agent.LoadTest")
