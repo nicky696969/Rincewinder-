@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.nicky.rincewinder.core.ModulesTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-23T01:59:20.844Z" hostname="runnervmee2he" time="0.067">
+  <properties/>
+  <testcase name="hrany jen na rozhrani, rovna plocha nesviti()" classname="com.nicky.rincewinder.core.ModulesTest" time="0.006"/>
+  <testcase name="tezisko ostrosti ukaze kde jsou hrany()" classname="com.nicky.rincewinder.core.ModulesTest" time="0.008"/>
+  <testcase name="maska orezu - prepal kterymkoli kanalem, slita cerna jen vsemi()" classname="com.nicky.rincewinder.core.ModulesTest" time="0.006"/>
+  <testcase name="mereni spojeni()" classname="com.nicky.rincewinder.core.ModulesTest" time="0.002"/>
+  <testcase name="historie - zapis, cteni, orez, druh()" classname="com.nicky.rincewinder.core.ModulesTest" time="0.012"/>
+  <testcase name="seznam skel z CSV - hlavicka, carka, chyby()" classname="com.nicky.rincewinder.core.ModulesTest" time="0.017"/>
+  <testcase name="clonova rada podle skla()" classname="com.nicky.rincewinder.core.ModulesTest" time="0.004"/>
+  <testcase name="jas a histogram()" classname="com.nicky.rincewinder.core.ModulesTest" time="0.001"/>
+  <testcase name="sidecar nese znacku skla a clony()" classname="com.nicky.rincewinder.core.ModulesTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

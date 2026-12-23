@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.nicky.rincewinder.core.ReconcilerTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-23T01:59:20.955Z" hostname="runnervmee2he" time="0.015">
+  <properties/>
+  <testcase name="prvni sparovani od dneska - stare dostanou STARE()" classname="com.nicky.rincewinder.core.ReconcilerTest" time="0.005"/>
+  <testcase name="dalsi vypis - nove soubory jsou NA_KARTE, zmizele se vyridi()" classname="com.nicky.rincewinder.core.ReconcilerTest" time="0.004"/>
+  <testcase name="prvni sparovani vse a nic()" classname="com.nicky.rincewinder.core.ReconcilerTest" time="0.004"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

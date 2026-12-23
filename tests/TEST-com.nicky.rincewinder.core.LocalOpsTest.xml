@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.nicky.rincewinder.core.LocalOpsTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-23T01:59:20.751Z" hostname="runnervmee2he" time="0.09">
+  <properties/>
+  <testcase name="prejmenovani podle vzoru - nahled, kolize a aktualizace cesty vcetne sidecaru()" classname="com.nicky.rincewinder.core.LocalOpsTest" time="0.014"/>
+  <testcase name="efektivni otoceni - rucni prepsani ma prednost()" classname="com.nicky.rincewinder.core.LocalOpsTest" time="0.003"/>
+  <testcase name="smazani kopie na Pixelu - ne posledni kopie, jinak LOKALNE_CHYBI()" classname="com.nicky.rincewinder.core.LocalOpsTest" time="0.003"/>
+  <testcase name="metadata bez kopie se ulozi do zaznamu a sidecar se zapise dodatecne()" classname="com.nicky.rincewinder.core.LocalOpsTest" time="0.013"/>
+  <testcase name="kopirovani nemeni zaznam()" classname="com.nicky.rincewinder.core.LocalOpsTest" time="0.014"/>
+  <testcase name="sidecar - zapis, aktualizace, odstraneni a cizi xmp se neprepise()" classname="com.nicky.rincewinder.core.LocalOpsTest" time="0.01"/>
+  <testcase name="presun - kopie, kontrola MD5, smazani zdroje, cesta zaznamu a sidecar()" classname="com.nicky.rincewinder.core.LocalOpsTest" time="0.01"/>
+  <testcase name="kolize - duplicita ve vyberu a existujici cil se neprepisuji()" classname="com.nicky.rincewinder.core.LocalOpsTest" time="0.017"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

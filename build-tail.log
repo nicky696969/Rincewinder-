@@ -1,0 +1,264 @@
+Downloading https://services.gradle.org/distributions/gradle-9.3.1-bin.zip
+.............10%.............20%.............30%.............40%.............50%.............60%.............70%.............80%.............90%.............100%
+
+Welcome to Gradle 9.3.1!
+
+Here are the highlights of this release:
+ - Test reporting improvements
+ - Error and warning improvements
+ - Build authoring improvements
+
+For more details see https://docs.gradle.org/9.3.1/release-notes.html
+
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.3.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+Calculating task graph as no cached configuration is available for tasks: :core:test :dadb-fork:test :app:assembleRelease
+> Task :core:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :testing:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :core:processResources NO-SOURCE
+> Task :testing:processResources NO-SOURCE
+> Task :dadb-fork:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :core:processTestResources NO-SOURCE
+> Task :dadb-fork:processResources NO-SOURCE
+> Task :dadb-fork:processTestResources NO-SOURCE
+> Task :app:copyAgentApk SKIPPED
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preReleaseBuild UP-TO-DATE
+> Task :app:mergeReleaseJniLibFolders
+> Task :app:checkReleaseDuplicateClasses
+> Task :app:generateReleaseResources
+> Task :app:packageReleaseResources
+> Task :app:processReleaseNavigationResources
+> Task :app:parseReleaseLocalResources
+> Task :app:generateReleaseRFile
+> Task :app:javaPreCompileRelease
+> Task :app:checkReleaseAarMetadata
+> Task :app:mapReleaseSourceSetPaths
+> Task :app:compileReleaseNavigationResources
+> Task :app:mergeReleaseResources
+> Task :app:createReleaseCompatibleScreenManifests
+> Task :app:extractDeepLinksRelease
+> Task :app:processReleaseMainManifest
+> Task :app:processReleaseManifest
+> Task :app:processReleaseManifestForPackage
+> Task :app:processReleaseResources
+> Task :app:desugarReleaseFileDependencies
+> Task :app:mergeReleaseStartupProfile
+
+> Task :dadb-fork:compileKotlin
+w: file:///home/runner/work/Rincewinder-/Rincewinder-/dadb-fork/src/main/kotlin/dadb/AdbKeyPair.kt:49:41 This declaration needs opt-in. Its usage should be marked with '@kotlin.ExperimentalUnsignedTypes' or '@OptIn(kotlin.ExperimentalUnsignedTypes::class)'
+w: file:///home/runner/work/Rincewinder-/Rincewinder-/dadb-fork/src/main/kotlin/dadb/AdbKeyPair.kt:69:11 This declaration needs opt-in. Its usage should be marked with '@kotlin.ExperimentalUnsignedTypes' or '@OptIn(kotlin.ExperimentalUnsignedTypes::class)'
+w: file:///home/runner/work/Rincewinder-/Rincewinder-/dadb-fork/src/main/kotlin/dadb/Dadb.kt:258:53 'fun toByte(): Byte' is deprecated. Conversion of Char to Number is deprecated. Use Char.code property instead.
+
+> Task :testing:compileKotlin
+> Task :core:compileKotlin
+w: file:///home/runner/work/Rincewinder-/Rincewinder-/core/src/main/kotlin/com/nicky/rincewinder/core/AgentClient.kt:135:17 'constructor(p0: String!): URL' is deprecated. Deprecated in Java.
+
+> Task :core:compileJava NO-SOURCE
+> Task :core:classes UP-TO-DATE
+> Task :core:jar
+> Task :app:mergeExtDexRelease
+> Task :testing:compileJava
+> Task :app:mergeReleaseArtProfile
+> Task :testing:classes
+> Task :testing:jar
+> Task :app:generateReleaseAssets UP-TO-DATE
+> Task :dadb-fork:compileJava NO-SOURCE
+> Task :dadb-fork:classes UP-TO-DATE
+> Task :dadb-fork:jar
+> Task :app:mergeReleaseAssets
+> Task :dadb-fork:compileTestKotlin
+> Task :dadb-fork:compileTestJava NO-SOURCE
+> Task :dadb-fork:testClasses UP-TO-DATE
+
+> Task :dadb-fork:test
+
+Android41ForkTest > legacy shell - vystup bez CR a navratovy kod z __RC() PASSED
+
+Android41ForkTest > puvodni dadb na banneru device bez features padal - fork ne (i bez textu za device)() PASSED
+
+Android41ForkTest > banner bez features se prijme a features jsou prazdne() PASSED
+
+Android41ForkTest > pm vystup s tab pkg radkem je uspech() PASSED
+
+Android41ForkTest > raw shell stream pro logcat() PASSED
+
+Android41ForkTest > uninstall pres pm - Success a Failure() PASSED
+
+> Task :app:mergeReleaseNativeLibs
+
+> Task :app:stripReleaseDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so. Run with --info option to learn more.
+
+> Task :app:extractReleaseNativeSymbolTables
+> Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
+> Task :app:compressReleaseAssets
+> Task :core:compileTestKotlin
+> Task :core:compileTestJava NO-SOURCE
+> Task :core:testClasses UP-TO-DATE
+> Task :app:extractReleaseVersionControlInfo
+> Task :app:extractProguardFiles
+> Task :app:optimizeReleaseResources
+> Task :app:collectReleaseDependencies
+> Task :app:sdkReleaseDependencyData
+> Task :app:writeReleaseAppMetadata
+> Task :app:writeReleaseSigningConfigVersions
+
+> Task :core:test
+
+AgentSettingsTest > starsi Agent bez caps - klient nic nenabizi() PASSED
+
+AgentSettingsTest > status hlasi caps a hodiny a power-off se zapisou jen s klicem() PASSED
+
+ArwOrientationTest > little endian jako ARW z A7 II - orientace 8() PASSED
+
+ArwOrientationTest > big endian a ostatni hodnoty() PASSED
+
+ArwOrientationTest > readRange pres Agenta vrati jen zacatek souboru() PASSED
+
+ArwOrientationTest > smeti a kratka data nejsou orientace() PASSED
+
+BusyRetryTest > retryWhileBusy po vycerpani pokusu vyhodi 503 a jine chyby propusti hned() PASSED
+
+BusyRetryTest > retryWhileBusy opakuje jen 503 a pak vrati vysledek() PASSED
+
+BusyRetryTest > klient precte 503 s Retry-After a X-Busy() PASSED
+
+CardBrowserTest > sledovani JPG v nastaveni - reconciler bere pripony z nastaveni() PASSED
+
+CardBrowserTest > strom karty - slozky prvni, razeni, stav znamych souboru a zarazeni do fronty() PASSED
+
+DeleteFlowTest > smaze jen overene s platnym tokenem, zmeneny soubor vrati 409() PASSED
+
+DeleteFlowTest > token je jednorazovy a vazany na soubor() PASSED
+
+DeleteFlowTest > md5 cache a status s hodinami() PASSED
+
+DeleteFlowTest > bez klice nebo mimo DCIM se nemaze() PASSED
+
+DiscoveryTest > predpona podsite() PASSED
+
+DiscoveryTest > pet stavu Domu podle portu() PASSED
+
+DiscoveryTest > sken najde Agenta a pozna ho podle mac() PASSED
+
+DiscoveryTest > QR z displeje tela se precte vcetne klice() PASSED
+
+FileListingTest > seskupeni po dnech zachova poradi a vyber pracuje jen nad zobrazenym() PASSED
+
+FileListingTest > filtr podle stavu - nove, stazene, vse bez jen-na-Pixelu() PASSED
+
+FileListingTest > hledani v nazvu, den, hodnoceni, odmitnute a stitek() PASSED
+
+FileListingTest > razeni cas nazev velikost stav obe strany a stabilni pri shode() PASSED
+
+Krok0Test > P3 vypadek pri MD5 - soubor zustane STAZENO a pristi beh ho overi bez stahovani() PASSED
+
+Krok0Test > kopii sdilenou dvema zaznamy nejde smazat (stara data z verze 1_0)() PASSED
+
+Krok0Test > pred rm se znovu pocita MD5 kopie - zmenena kopie se nesmaze z karty() PASSED
+
+Krok0Test > P5 kopie smazaneho snimku se neprepise jinym souborem stejneho jmena() PASSED
+
+Krok0Test > P4 stejne jmeno i velikost ve dvou slozkach - kazdy snimek ma vlastni kopii a smazani nic neztrati() PASSED
+
+Krok0Test > finish nikdy neprepise existujici soubor() PASSED
+
+Krok0Test > rozdelany part z jine slozky (pul noci) se dokonci tam, kde je() PASSED
+
+LocalOpsTest > prejmenovani podle vzoru - nahled, kolize a aktualizace cesty vcetne sidecaru() PASSED
+
+LocalOpsTest > efektivni otoceni - rucni prepsani ma prednost() PASSED
+
+LocalOpsTest > smazani kopie na Pixelu - ne posledni kopie, jinak LOKALNE_CHYBI() PASSED
+
+LocalOpsTest > metadata bez kopie se ulozi do zaznamu a sidecar se zapise dodatecne() PASSED
+
+LocalOpsTest > kopirovani nemeni zaznam() PASSED
+
+LocalOpsTest > sidecar - zapis, aktualizace, odstraneni a cizi xmp se neprepise() PASSED
+
+LocalOpsTest > presun - kopie, kontrola MD5, smazani zdroje, cesta zaznamu a sidecar() PASSED
+
+LocalOpsTest > kolize - duplicita ve vyberu a existujici cil se neprepisuji() PASSED
+
+ModulesTest > hrany jen na rozhrani, rovna plocha nesviti() PASSED
+
+ModulesTest > tezisko ostrosti ukaze kde jsou hrany() PASSED
+
+ModulesTest > maska orezu - prepal kterymkoli kanalem, slita cerna jen vsemi() PASSED
+
+ModulesTest > mereni spojeni() PASSED
+
+ModulesTest > historie - zapis, cteni, orez, druh() PASSED
+
+ModulesTest > seznam skel z CSV - hlavicka, carka, chyby() PASSED
+
+ModulesTest > clonova rada podle skla() PASSED
+
+ModulesTest > jas a histogram() PASSED
+
+ModulesTest > sidecar nese znacku skla a clony() PASSED
+
+NamePatternTest > kontrola vzoru() PASSED
+
+NamePatternTest > znacky a pripona() PASSED
+
+PmParseTest > appInfo cte pole z dumpsys() PASSED
+
+PmParseTest > launcher z tabulky resolveru() PASSED
+
+PmParseTest > pole na jednom radku, odkaz ze sdileneho textu, vysledek spusteni() PASSED
+
+PmParseTest > githubRepo a safeApkName() PASSED
+
+PmParseTest > lsSize a chyby instalace() PASSED
+
+PmParseTest > running podle posledniho sloupce ps() PASSED
+
+ReconcilerTest > prvni sparovani od dneska - stare dostanou STARE() PASSED
+
+ReconcilerTest > dalsi vypis - nove soubory jsou NA_KARTE, zmizele se vyridi() PASSED
+
+ReconcilerTest > prvni sparovani vse a nic() PASSED
+
+SettingsTest > meze nastaveni() PASSED
+
+SettingsTest > popisek auto power-off je odhad() PASSED
+
+SettingsTest > vzor pro stahovani - n je zakazano, neplatny vzor = puvodni jmeno() PASSED
+
+SyncEngineTest > mazani jen overenych a kontrola lokalni kopie() PASSED
+
+SyncEngineTest > vypadek uprostred souboru - pauza, bytesDone, pokracovani od offsetu() PASSED
+
+SyncEngineTest > hotova kopie bez overeni - nestahuje znovu, jen overi() PASSED
+
+SyncEngineTest > karta s datovymi slozkami - vypis vsech DCIM podslozek a stazeni z nich() PASSED
+
+SyncEngineTest > stazeni a overeni tri souboru paralelne() PASSED
+
+SyncEngineTest > telo nedostupne - pauza bez CHYBA() PASSED
+
+SyncEngineTest > MD5 neshoda - jedno opakovani, pak CHYBA() PASSED
+
+> Task :app:compileReleaseKotlin
+> Task :app:compileReleaseJavaWithJavac NO-SOURCE
+> Task :app:processReleaseJavaRes
+> Task :app:dexBuilderRelease
+> Task :app:mergeReleaseGlobalSynthetics
+> Task :app:generateReleaseLintVitalReportModel
+> Task :app:mergeReleaseJavaResource
+> Task :app:mergeDexRelease
+> Task :app:compileReleaseArtProfile
+> Task :app:lintVitalAnalyzeRelease
+> Task :app:lintVitalReportRelease
+> Task :app:lintVitalRelease
+> Task :app:packageRelease
+> Task :app:assembleRelease
+> Task :app:createReleaseApkListingFileRedirect
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/build-1797991003624.json
+
+BUILD SUCCESSFUL in 3m 50s
+58 actionable tasks: 58 executed
+Configuration cache entry stored.

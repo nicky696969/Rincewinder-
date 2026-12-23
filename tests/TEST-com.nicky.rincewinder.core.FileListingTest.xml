@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.nicky.rincewinder.core.FileListingTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-23T01:59:20.198Z" hostname="runnervmee2he" time="0.051">
+  <properties/>
+  <testcase name="seskupeni po dnech zachova poradi a vyber pracuje jen nad zobrazenym()" classname="com.nicky.rincewinder.core.FileListingTest" time="0.029"/>
+  <testcase name="filtr podle stavu - nove, stazene, vse bez jen-na-Pixelu()" classname="com.nicky.rincewinder.core.FileListingTest" time="0.005"/>
+  <testcase name="hledani v nazvu, den, hodnoceni, odmitnute a stitek()" classname="com.nicky.rincewinder.core.FileListingTest" time="0.001"/>
+  <testcase name="razeni cas nazev velikost stav obe strany a stabilni pri shode()" classname="com.nicky.rincewinder.core.FileListingTest" time="0.006"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

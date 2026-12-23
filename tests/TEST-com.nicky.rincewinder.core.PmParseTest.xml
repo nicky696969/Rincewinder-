@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.nicky.rincewinder.core.PmParseTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-23T01:59:20.929Z" hostname="runnervmee2he" time="0.025">
+  <properties/>
+  <testcase name="appInfo cte pole z dumpsys()" classname="com.nicky.rincewinder.core.PmParseTest" time="0.003"/>
+  <testcase name="launcher z tabulky resolveru()" classname="com.nicky.rincewinder.core.PmParseTest" time="0.001"/>
+  <testcase name="pole na jednom radku, odkaz ze sdileneho textu, vysledek spusteni()" classname="com.nicky.rincewinder.core.PmParseTest" time="0.001"/>
+  <testcase name="githubRepo a safeApkName()" classname="com.nicky.rincewinder.core.PmParseTest" time="0.001"/>
+  <testcase name="lsSize a chyby instalace()" classname="com.nicky.rincewinder.core.PmParseTest" time="0.001"/>
+  <testcase name="running podle posledniho sloupce ps()" classname="com.nicky.rincewinder.core.PmParseTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.nicky.rincewinder.core.BusyRetryTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-23T01:59:18.241Z" hostname="runnervmee2he" time="0.155">
+  <properties/>
+  <testcase name="retryWhileBusy po vycerpani pokusu vyhodi 503 a jine chyby propusti hned()" classname="com.nicky.rincewinder.core.BusyRetryTest" time="0.121"/>
+  <testcase name="retryWhileBusy opakuje jen 503 a pak vrati vysledek()" classname="com.nicky.rincewinder.core.BusyRetryTest" time="0.013"/>
+  <testcase name="klient precte 503 s Retry-After a X-Busy()" classname="com.nicky.rincewinder.core.BusyRetryTest" time="0.014"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

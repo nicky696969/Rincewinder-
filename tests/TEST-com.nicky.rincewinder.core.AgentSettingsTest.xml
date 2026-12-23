@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.nicky.rincewinder.core.AgentSettingsTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-23T01:59:17.732Z" hostname="runnervmee2he" time="0.436">
+  <properties/>
+  <testcase name="starsi Agent bez caps - klient nic nenabizi()" classname="com.nicky.rincewinder.core.AgentSettingsTest" time="0.32"/>
+  <testcase name="status hlasi caps a hodiny a power-off se zapisou jen s klicem()" classname="com.nicky.rincewinder.core.AgentSettingsTest" time="0.063"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

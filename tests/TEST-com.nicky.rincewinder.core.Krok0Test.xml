@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.nicky.rincewinder.core.Krok0Test" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-23T01:59:20.253Z" hostname="runnervmee2he" time="0.497">
+  <properties/>
+  <testcase name="P3 vypadek pri MD5 - soubor zustane STAZENO a pristi beh ho overi bez stahovani()" classname="com.nicky.rincewinder.core.Krok0Test" time="0.047"/>
+  <testcase name="kopii sdilenou dvema zaznamy nejde smazat (stara data z verze 1_0)()" classname="com.nicky.rincewinder.core.Krok0Test" time="0.037"/>
+  <testcase name="pred rm se znovu pocita MD5 kopie - zmenena kopie se nesmaze z karty()" classname="com.nicky.rincewinder.core.Krok0Test" time="0.042"/>
+  <testcase name="P5 kopie smazaneho snimku se neprepise jinym souborem stejneho jmena()" classname="com.nicky.rincewinder.core.Krok0Test" time="0.104"/>
+  <testcase name="P4 stejne jmeno i velikost ve dvou slozkach - kazdy snimek ma vlastni kopii a smazani nic neztrati()" classname="com.nicky.rincewinder.core.Krok0Test" time="0.2"/>
+  <testcase name="finish nikdy neprepise existujici soubor()" classname="com.nicky.rincewinder.core.Krok0Test" time="0.015"/>
+  <testcase name="rozdelany part z jine slozky (pul noci) se dokonci tam, kde je()" classname="com.nicky.rincewinder.core.Krok0Test" time="0.044"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

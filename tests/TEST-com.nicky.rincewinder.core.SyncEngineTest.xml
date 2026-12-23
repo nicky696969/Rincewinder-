@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.nicky.rincewinder.core.SyncEngineTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-23T01:59:20.989Z" hostname="runnervmee2he" time="0.495">
+  <properties/>
+  <testcase name="mazani jen overenych a kontrola lokalni kopie()" classname="com.nicky.rincewinder.core.SyncEngineTest" time="0.084"/>
+  <testcase name="vypadek uprostred souboru - pauza, bytesDone, pokracovani od offsetu()" classname="com.nicky.rincewinder.core.SyncEngineTest" time="0.102"/>
+  <testcase name="hotova kopie bez overeni - nestahuje znovu, jen overi()" classname="com.nicky.rincewinder.core.SyncEngineTest" time="0.041"/>
+  <testcase name="karta s datovymi slozkami - vypis vsech DCIM podslozek a stazeni z nich()" classname="com.nicky.rincewinder.core.SyncEngineTest" time="0.104"/>
+  <testcase name="stazeni a overeni tri souboru paralelne()" classname="com.nicky.rincewinder.core.SyncEngineTest" time="0.084"/>
+  <testcase name="telo nedostupne - pauza bez CHYBA()" classname="com.nicky.rincewinder.core.SyncEngineTest" time="0.011"/>
+  <testcase name="MD5 neshoda - jedno opakovani, pak CHYBA()" classname="com.nicky.rincewinder.core.SyncEngineTest" time="0.057"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

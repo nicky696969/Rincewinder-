@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.nicky.rincewinder.core.DeleteFlowTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-23T01:59:18.557Z" hostname="runnervmee2he" time="0.293">
+  <properties/>
+  <testcase name="smaze jen overene s platnym tokenem, zmeneny soubor vrati 409()" classname="com.nicky.rincewinder.core.DeleteFlowTest" time="0.12"/>
+  <testcase name="token je jednorazovy a vazany na soubor()" classname="com.nicky.rincewinder.core.DeleteFlowTest" time="0.065"/>
+  <testcase name="md5 cache a status s hodinami()" classname="com.nicky.rincewinder.core.DeleteFlowTest" time="0.045"/>
+  <testcase name="bez klice nebo mimo DCIM se nemaze()" classname="com.nicky.rincewinder.core.DeleteFlowTest" time="0.056"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

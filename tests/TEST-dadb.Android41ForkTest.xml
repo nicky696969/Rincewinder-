@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dadb.Android41ForkTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-23T01:59:09.906Z" hostname="runnervmee2he" time="1.185">
+  <properties/>
+  <testcase name="legacy shell - vystup bez CR a navratovy kod z __RC()" classname="dadb.Android41ForkTest" time="0.69"/>
+  <testcase name="puvodni dadb na banneru device bez features padal - fork ne (i bez textu za device)()" classname="dadb.Android41ForkTest" time="0.095"/>
+  <testcase name="banner bez features se prijme a features jsou prazdne()" classname="dadb.Android41ForkTest" time="0.013"/>
+  <testcase name="pm vystup s tab pkg radkem je uspech()" classname="dadb.Android41ForkTest" time="0.006"/>
+  <testcase name="raw shell stream pro logcat()" classname="dadb.Android41ForkTest" time="0.106"/>
+  <testcase name="uninstall pres pm - Success a Failure()" classname="dadb.Android41ForkTest" time="0.23"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
