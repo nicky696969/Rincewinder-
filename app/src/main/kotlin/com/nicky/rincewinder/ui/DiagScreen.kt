@@ -28,6 +28,7 @@ import com.nicky.rincewinder.core.BodyLink
 import com.nicky.rincewinder.core.History
 import com.nicky.rincewinder.core.HistoryKind
 import com.nicky.rincewinder.core.LinkProbe
+import com.nicky.rincewinder.core.retryWhileBusy
 import com.nicky.rincewinder.data.SafLocalFiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -128,7 +129,7 @@ fun DiagScreen(vm: AppViewModel, modifier: Modifier) {
                                 val target = name.substringBeforeLast('.') + "_" + stamp + "." + name.substringAfterLast('.')
                                 val p = l.partPath(target)
                                 l.delete(p)
-                                c.openFile(name).use { fs -> l.appendFrom(p, fs.input) }
+                                retryWhileBusy { c.openFile(name) }.use { fs -> l.appendFrom(p, fs.input) }
                                 l.finish(p, l.targetPath(target))
                                 target
                             }.onSuccess { vm.say("$name staženo jako $it") }.onFailure { vm.say("$name: ${it.message}") }

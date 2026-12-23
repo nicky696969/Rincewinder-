@@ -145,6 +145,19 @@ public final class AgentHttpServer {
     static final long SMALL_RANGE_BYTES = 1024 * 1024;
     /** Retry-After při 503 v sekundách. */
     static final int RETRY_AFTER_S = 1;
+    /**
+     * Termín fronty pro MD5 je kratší: čekání + výpočet se musí vejít do readTimeoutu Pixelu (30 s). Výpočet 49 MB
+     * ARW trvá ~7 s při 7,2 MB/s (F0b), při souběhu se stahováním odhadem až ~14 s → 12 s fronty (Odhad).
+     */
+    static final long MD5_QUEUE_WAIT_MS = 12_000;
+
+    /** Hlídač zápisu: přenos bez postupu déle než stallMs se zavře (kontrola každých watchdogMs). Testy je zkracují. */
+    long stallMs = 30_000;
+    long watchdogMs = 5_000;
+    private final ConcurrentHashMap<Socket, AtomicLong> writing = new ConcurrentHashMap<Socket, AtomicLong>();
+    private final AtomicLong stalled = new AtomicLong();
+    private static final ThreadLocal<Socket> CUR_SOCKET = new ThreadLocal<Socket>();
+    private Thread watchdog;
 
     final Lane laneBulk = new Lane("bulk", 2, 2);
     final Lane laneMd5 = new Lane("md5", 1, 2);
@@ -237,6 +250,13 @@ public final class AgentHttpServer {
         }, "agent-accept");
         t.setDaemon(true);
         t.start();
+        watchdog = new Thread(new Runnable() {
+            public void run() {
+                watchLoop();
+            }
+        }, "agent-hlidac");
+        watchdog.setDaemon(true);
+        watchdog.start();
         log.log("HTTP server start port=" + server.getLocalPort() + " root=" + root);
     }
 
@@ -251,7 +271,38 @@ public final class AgentHttpServer {
         if (pool != null) {
             pool.shutdownNow();
         }
+        if (watchdog != null) {
+            watchdog.interrupt();
+        }
         log.log("HTTP server stop");
+    }
+
+    /**
+     * Hlídač zápisu: write() na socketu nemá timeout (setSoTimeout platí jen pro čtení). Když klient zmizí
+     * uprostřed přenosu (Pixel ztratí Wi-Fi), vlákno by viselo v zápisu, dokud spojení nevzdá jádro (minuty),
+     * a drželo by místo v pruhu. Přenos, který [stallMs] nepostoupil, hlídač zavře; write pak skončí výjimkou
+     * a pruh se uvolní. Stejnou dobu čeká na data Pixel (readTimeout 30 s).
+     */
+    private void watchLoop() {
+        while (running) {
+            try {
+                Thread.sleep(watchdogMs);
+            } catch (InterruptedException e) {
+                return;
+            }
+            long now = System.nanoTime();
+            for (Map.Entry<Socket, AtomicLong> e : writing.entrySet()) {
+                long idleMs = (now - e.getValue().get()) / 1000000L;
+                if (idleMs > stallMs && writing.remove(e.getKey(), e.getValue())) {
+                    stalled.incrementAndGet();
+                    log.log("zápis stojí " + idleMs + " ms, spojení zavřeno " + e.getKey().getRemoteSocketAddress());
+                    try {
+                        e.getKey().close();
+                    } catch (IOException ignored) {
+                    }
+                }
+            }
+        }
     }
 
     private void acceptLoop() {
@@ -262,11 +313,13 @@ public final class AgentHttpServer {
                     pool.execute(new Runnable() {
                         public void run() {
                             activeClients.incrementAndGet();
+                            CUR_SOCKET.set(s);
                             try {
                                 handle(s);
                             } catch (Throwable t) {
                                 log.log("handle: " + t);
                             } finally {
+                                CUR_SOCKET.remove();
                                 activeClients.decrementAndGet();
                                 try {
                                     s.close();
@@ -460,6 +513,7 @@ public final class AgentHttpServer {
         j.num("busyMd5", laneMd5.active());
         j.num("rejected", rejectedTotal());
         j.num("md5Joined", md5Joined.get());
+        j.num("stalled", stalled.get());
         hooks.fillStatus(j);
         return j.end();
     }
@@ -471,6 +525,10 @@ public final class AgentHttpServer {
 
     long md5Computed() {
         return md5Computed.get();
+    }
+
+    long stalled() {
+        return stalled.get();
     }
 
     long md5Joined() {
@@ -604,7 +662,7 @@ public final class AgentHttpServer {
         String cacheTag = "";
         if (ft == null) {
             ft = mine;
-            long deadline = System.nanoTime() + QUEUE_WAIT_MS * 1000000L;   // jeden termín pro oba pruhy
+            long deadline = System.nanoTime() + MD5_QUEUE_WAIT_MS * 1000000L;   // jeden termín pro oba pruhy
             boolean inMd5 = false, inBulk = false;
             try {
                 // pořadí vždy md5 → bulk (/file bere jen bulk), takže se pruhy nemůžou zablokovat navzájem
@@ -888,6 +946,11 @@ public final class AgentHttpServer {
     private void stream(OutputStream out, File f, long from, long count, String kind) throws IOException {
         RandomAccessFile r = new RandomAccessFile(f, "r");
         transfer.begin(kind, f.getName(), count);
+        Socket sock = CUR_SOCKET.get();
+        AtomicLong lastWrite = new AtomicLong(System.nanoTime());
+        if (sock != null) {
+            writing.put(sock, lastWrite);   // hlídač zápisu (watchLoop)
+        }
         try {
             r.seek(from);
             byte[] buf = BUF.get();
@@ -901,11 +964,15 @@ public final class AgentHttpServer {
                     break;
                 }
                 out.write(buf, 0, n);
+                lastWrite.set(System.nanoTime());
                 transfer.progress(n);
                 left -= n;
             }
             out.flush();
         } finally {
+            if (sock != null) {
+                writing.remove(sock, lastWrite);
+            }
             r.close();
             transfer.end();
             if (kind.equals("file")) {

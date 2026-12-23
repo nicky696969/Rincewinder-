@@ -100,6 +100,8 @@ public class LoadTest {
         AgentHttpServer s = new AgentHttpServer(0, tmp, "0.3-load", new Sink() {
             public void log(String l) { }
         }, new Hk(), "test");
+        s.stallMs = 1500;      // hlídač zápisu zkrácený pro test (v těle 30 s / 5 s)
+        s.watchdogMs = 250;
         s.start();
         String base = "http://127.0.0.1:" + s.port();
         try {
@@ -269,6 +271,31 @@ public class LoadTest {
         Thread.sleep(400);
         Resp after = get(base + "/ping", null);
         check("po uvolnění vláken ping zase odpovídá", after.code == 200, "code " + after.code);
+
+        // 6) klient zmizí uprostřed stahování (nečte): hlídač zápisu zavře spojení a uvolní pruh
+        File huge = new File(tmp, "huge.bin");
+        java.io.RandomAccessFile raf = new java.io.RandomAccessFile(huge, "rw");
+        raf.setLength(48L * 1024 * 1024);   // řídký soubor, víc než pojmou buffery socketů na localhostu
+        raf.close();
+        long stalledBefore = s.stalled();
+        long busyBefore = lb.served();
+        Socket mute = new Socket("127.0.0.1", s.port());
+        mute.setReceiveBufferSize(64 * 1024);
+        OutputStream mo = mute.getOutputStream();
+        mo.write("GET /file?path=huge.bin HTTP/1.1\r\nHost: x\r\n\r\n".getBytes("ISO-8859-1"));
+        mo.flush();
+        Thread.sleep(800);
+        boolean heldWhileStuck = lb.active() == 1;
+        long t0 = System.nanoTime();
+        while (lb.active() > 0 && (System.nanoTime() - t0) < 8000000000L) Thread.sleep(100);
+        long freedMs = (System.nanoTime() - t0) / 1000000L;
+        check("hlídač: zaseknutý zápis drží pruh, dokud ho hlídač nezavře", heldWhileStuck && lb.served() == busyBefore + 1,
+                "active=" + lb.active());
+        check("hlídač: po ~stallMs bez postupu se spojení zavře a pruh uvolní", lb.active() == 0 && s.stalled() == stalledBefore + 1
+                && freedMs < 6000, "active=" + lb.active() + " stalled+" + (s.stalled() - stalledBefore) + " za " + freedMs + " ms");
+        mute.close();
+        r = get(fileUrl, null);
+        check("hlídač: další stažení pak projde", r.code == 200 && java.util.Arrays.equals(r.body, data), "code " + r.code);
 
         // 5) sonda kamery: souběžný /probe se odmítne hned
         s.laneProbe.enter(deadline(10));
