@@ -19,7 +19,7 @@ import zipfile
 from pathlib import Path
 
 import numpy as np
-from scipy.ndimage import binary_dilation, gaussian_filter
+from scipy.ndimage import binary_dilation, gaussian_filter, zoom
 
 MODEL_URL = "https://github.com/darktable-org/darktable-ai/releases/download/release-5.8.0/rawdenoise-nind.dtmodel"
 MODEL_MEMBER = "rawdenoise-nind/model_bayer.onnx"
@@ -95,15 +95,28 @@ def run_network(session, x, gain="fixed"):
 def mean_fix(src, net, sigma, saturated):
     """Přičte rozmazaný rozdíl vstup - výstup (ADC). Šumný vstup je v průměru správně, síť ne.
 
-    Přepálené pixely se vynechávají, jejich ořez by stáhl okolí dolů. Tlumit i jasné nepřepálené se neosvědčilo:
-    lem lampy v syntetice klesl jen o 0,4 ADC, ale na skutečném snímku stíny a střední tóny ztmavly o 1-3 ADC.
+    Počítá se po jasových vrstvách odstupňovaných po 1 EV: tmavá zeď se opravuje jen podle tmavého okolí. Jedna společná
+    propust roznášela chybu sítě z rozsvícených oken do tmy a dělala kolem nich zelený lem. Jas řídí odšuměný obraz,
+    šumný by výběrem pixelů posouval průměr. Přepálené pixely se vynechávají, jejich ořez by stáhl okolí dolů.
     """
-    out = np.empty_like(net)
-    for c in range(4):
-        w = (~binary_dilation(saturated[c], iterations=2)).astype(np.float32)
-        num = gaussian_filter(w * (src[c] - net[c]), sigma, mode="reflect")
-        den = gaussian_filter(w, sigma, mode="reflect")
-        out[c] = net[c] + num / np.maximum(den, 1e-6) * np.clip(den / 1e-4, 0, 1)
+    h, w = net.shape[1:]
+    step = max(1, int(sigma // 4))               # rozdíl je po rozmazání hladký, stačí ho počítat zmenšený
+    pad = ((0, -h % step), (0, -w % step))
+    small = lambda a: np.pad(a, pad).reshape((h + pad[0][1]) // step, step, -1, step).mean((1, 3))
+    blur = lambda a: gaussian_filter(small(a), sigma / step, mode="reflect")
+    full = lambda a: zoom(a, step, order=1, mode="nearest", grid_mode=True)[:h, :w] if step > 1 else a
+    level = np.log2(np.maximum(gaussian_filter(net.mean(0), 1), 0) + 16)
+    valid = ~binary_dilation(saturated.any(0), iterations=2)
+    out = net.copy()
+    for k in range(int(level.min()), int(level.max()) + 2):
+        member = np.clip(1 - np.abs(level - k), 0, 1).astype(np.float32)     # sousední vrstvy se prolínají, součet je 1
+        if not member.any():
+            continue
+        weight = member * valid
+        den = blur(weight)
+        trust = np.clip(den / 1e-2, 0, 1) / np.maximum(den, 1e-6)
+        for c in range(4):
+            out[c] += member * full(blur(weight * (src[c] - net[c])) * trust)
     return out
 
 

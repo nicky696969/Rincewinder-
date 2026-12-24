@@ -11,6 +11,7 @@ import tempfile
 from pathlib import Path
 
 import numpy as np
+from scipy.ndimage import distance_transform_edt
 
 import nr_arw
 from nr_calib import measure
@@ -92,6 +93,24 @@ def test_synthetic(session, table):
         check(f"ISO {iso} beton: detail věrnější než se šumem", corr > before, f"{before:.2f} -> {corr:.2f}")
 
 
+def test_windows(session):
+    """Rozsvícená okna na tmavé fasádě. Chyba sítě z oken se nesmí roznést do okolí (zelený lem, NCK06035)."""
+    rng = np.random.default_rng(3)
+    s = np.full((896, 896), 35, np.float32)
+    s[448:] = 8
+    for y in range(90, 800, 170):
+        for x in range(70, 800, 190):
+            s[y:y + 60, x:x + 50] = rng.choice([1500, 4000, 9000, 30000])
+    s = nr_arw.gaussian_filter(s, 1.2)
+    clean = (s + 0.02 * nr_arw.gaussian_filter(s, 25))[None] * np.array([.75, 1, 1, .35], np.float32)[:, None, None]
+    out = nr_arw.pack(nr_arw.denoise(session, add_noise(clean, 6400), [BLACK] * 4, WHITE)[0])
+    dist = distance_transform_edt(s < 1000)
+    for low, high, limit in ((10, 20, 0.5), (20, 40, 0.3)):
+        ring = (dist > low) & (dist <= high)
+        bias = (out - clean)[:, ring].mean(1)
+        check(f"okna: {low}-{high} px od okna posun do {limit} ADC", np.abs(bias).max() <= limit, " ".join(f"{b:+.2f}" for b in bias))
+
+
 def test_mosaic():
     m = np.random.default_rng(0).integers(0, 16000, (64, 96))
     check("pack/unpack je beze ztráty", np.array_equal(nr_arw.unpack(nr_arw.pack(m)), m))
@@ -152,7 +171,9 @@ if __name__ == "__main__":
     test_mosaic()
     test_dng()
     test_calib()
-    test_synthetic(nr_arw.load_session(), args.table)
+    session = nr_arw.load_session()
+    test_windows(session)
+    test_synthetic(session, args.table)
     if args.arw:
         test_arw(args.arw)
     print(f"\n{'VŠE OK' if not failed else f'CHYBY: {len(failed)}'}")
