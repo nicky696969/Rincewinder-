@@ -20,7 +20,8 @@ Je pod GPL-3.0, proto v repu není. `--strength 0.7` nechá 30 % původního šu
 1. Surová mozaika minus černá, **bez ořezu záporných hodnot**.
 2. Síť RawNIND po dlaždicích 1024 px s přesahem 128 px, výstup zpět do mozaiky.
 3. Pevné měřítko `NET_GAIN` místo vyrovnání jasu po dlaždicích, které dělá darktable.
-4. Oprava nízkou propustí: přičte se rozmazaný rozdíl vstup − výstup (sigma 32 px), bez přepálených pixelů.
+4. Oprava nízkou propustí: přičte se rozmazaný rozdíl vstup − výstup (sigma 32 px), bez přepálených pixelů. Počítá se
+   zvlášť po jasových vrstvách 1 EV, aby se chyba sítě z rozsvícených oken neroznesla do tmy (dřív zelený lem).
 5. DNG v 1/4 ADC, záporný šum zůstává v podstavci. EXIF se kopíruje, MakerNote ne.
 
 ## Co je změřeno
@@ -38,10 +39,16 @@ Výstup sítě / vstup je 0,998–1,023 × 10⁶ pro 300 a 3000 ADC, ISO 1600–
 Doloženo na jednom skutečném ARW, ale **ze Sony A6000** (ISO 12800, ukázka z `darktable-ai`): měřítko 1,002 s rozpětím
 1,4 %, posun bloků do 1000 ADC nejvýš 0,2 ADC, průměr každé barvy do 0,1 %. Převod 24 Mpx trval 21–38 s na 4 jádrech.
 
+Doloženo na ARW z **A7 II**: `NCK06035` (ISO 12800) a `NCK05888` (ISO 6400) mají posun bloků 5–1000 ADC nejvýš
+0,06 ADC, bloky pod 5 ADC +0,2 až +0,3 ADC. Převod asi 44 s na laptopu. Skript běží i na Pixelu (Termux, Ubuntu).
+
+Lem kolem rozsvícených oken, `NCK06035`, tmavé okolí 20–40 px snímače od jasné plochy, posun R / G1 / G2 / B v ADC:
+společná propust +2,5 / +8,6 / +9,3 / −2,2, po vrstvách +0,9 / +1,1 / +0,5 / −0,3.
+
 ## Co ověřené není
 
-- Skutečné ARW z A7 II. Ani jedno zatím neprošlo.
+- Srovnání s odšumem v Lightroomu a darktable na stejném snímku.
 - Otevření DNG v Lightroomu (mobile i desktop) a profil barev. Ověřeno je jen čtení přes LibRaw.
 - `nr_calib.py` na skutečných snímcích s krytkou, jen na syntetice. Prahy jsou návrh (Odhad).
-- Lem 30–60 px od přepalu má v syntetice posun do ±0,8 ADC a sigma 1,8 ADC.
+- Lem 30–60 px od přepalu má v syntetice posun do ±0,4 ADC a sigma 1,6 ADC.
 - V hlubokých stínech při ISO 12800 zůstávají měkké barevné fleky. Nízkofrekvenční šum neubírá síť ani oprava.
